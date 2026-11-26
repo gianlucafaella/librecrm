@@ -74,8 +74,8 @@ export function Modal({ title, children, footer, onClose, width = 640 }) {
 export const Field = ({ label, children, wide }) => <label className={`field ${wide ? 'wide' : ''}`}><span>{label}</span>{children}</label>;
 
 // Campi personalizzati definiti dall'amministratore per una scheda; value = { idCampo: valore }.
-export function CustomFields({ entity, value, onChange, disabled }) {
-  const fields = fieldsFor(entity);
+export function CustomFields({ entity, docType, value, onChange, disabled }) {
+  const fields = fieldsFor(entity, docType);
   if (!fields.length) return null;
   const set = (id, x) => onChange({ ...value, [id]: x });
   return (

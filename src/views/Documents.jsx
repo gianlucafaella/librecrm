@@ -122,7 +122,7 @@ function DocumentEditor({ type, id, onClose, onChanged, openDoc }) {
         <Field label={DUE_LABEL[t.model]}><input type="date" value={v.due_date || ''} onChange={set('due_date')} disabled={ro} /></Field>
         <Field label="Condizioni di pagamento" wide><input value={v.payment_terms || ''} onChange={set('payment_terms')} disabled={ro} placeholder="Es. Bonifico 30 gg data fattura" /></Field>
       </div>
-      <CustomFields entity="documents" value={v.custom} disabled={ro} onChange={(c) => setV({ ...v, custom: c })} />
+      <CustomFields entity="documents" docType={t.code} value={v.custom} disabled={ro} onChange={(c) => setV({ ...v, custom: c })} />
       <table className="items">
         <thead><tr>{products.length > 0 && <th>Articolo</th>}<th>Descrizione</th><th className="r">Q.tà</th><th className="r">Prezzo €</th><th className="r">Sconto %</th><th className="r">IVA %</th><th className="r">Importo</th><th /></tr></thead>
         <tbody>

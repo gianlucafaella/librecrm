@@ -294,6 +294,10 @@ const MIGRATIONS = [
   ALTER TABLE products ADD COLUMN category TEXT;
   CREATE UNIQUE INDEX idx_products_barcode ON products(barcode) WHERE barcode IS NOT NULL;
   `,
+  // 2.1 blocco D: campi dei documenti legati a una singola causale (NULL = tutte le causali).
+  `
+  ALTER TABLE custom_fields ADD COLUMN doc_type TEXT REFERENCES doc_types(code) ON DELETE CASCADE;
+  `,
 ];
 
 // key: Buffer di 32 byte (database cifrato SQLCipher, AES-256) oppure null (solo test in memoria).

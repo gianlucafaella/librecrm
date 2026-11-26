@@ -11,11 +11,14 @@ const parseList = (s) => { try { const a = JSON.parse(s); return Array.isArray(a
 
 // Valida i valori dei campi personalizzati di un record. raw undefined = il client non li ha inviati: restano quelli salvati.
 // I valori sono salvati come JSON { idCampo: valore }; i campi eliminati spariscono al primo salvataggio.
-function customValues(db, entity, raw, prev = null) {
+// Per i documenti valgono i campi di tutte le causali più quelli della causale docType.
+const fieldsOf = (db, entity, docType) => db.prepare('SELECT * FROM custom_fields WHERE entity=? AND (doc_type IS NULL OR doc_type=?) ORDER BY position, id').all(entity, docType ?? null);
+
+function customValues(db, entity, raw, prev = null, docType = null) {
   if (raw === undefined) return prev;
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) v.fail('Campi personalizzati: formato non valido');
   const out = {};
-  for (const f of db.prepare('SELECT * FROM custom_fields WHERE entity=? ORDER BY position, id').all(entity)) {
+  for (const f of fieldsOf(db, entity, docType)) {
     const x = raw[f.id];
     let val;
     if (f.kind === 'bool') val = x === true ? true : null;
@@ -26,6 +29,15 @@ function customValues(db, entity, raw, prev = null) {
     if (val !== null) out[f.id] = val;
     else if (f.required && f.kind !== 'bool') v.fail(`${f.label} è obbligatorio`);
   }
+  return Object.keys(out).length ? JSON.stringify(out) : null;
+}
+
+// Conversione tra causali: passano solo i valori dei campi validi anche per la causale di destinazione.
+function carryCustom(db, raw, docType) {
+  let src; try { src = JSON.parse(raw); } catch { return null; }
+  if (!src || typeof src !== 'object') return null;
+  const out = {};
+  for (const f of fieldsOf(db, 'documents', docType)) if (src[f.id] !== undefined) out[f.id] = src[f.id];
   return Object.keys(out).length ? JSON.stringify(out) : null;
 }
 
@@ -122,6 +134,7 @@ module.exports = function configServices(db, log) {
           const list = parseList(o.converts_to);
           if (list.includes(t.code)) db.prepare('UPDATE doc_types SET converts_to=? WHERE code=?').run(JSON.stringify(list.filter((c) => c !== t.code)), o.code);
         }
+        db.prepare('DELETE FROM custom_fields WHERE doc_type=?').run(t.code);
         db.prepare('DELETE FROM doc_types WHERE code=?').run(t.code);
       })();
       log(ctx.user.id, 'delete', 'doc_type', null);
@@ -141,13 +154,14 @@ module.exports = function configServices(db, log) {
         options = JSON.stringify(list);
       }
       const required = p.required && kind !== 'bool' ? 1 : 0;
+      const docType = entity === 'documents' && p.doc_type ? (getType.get(String(p.doc_type)) || v.fail('Causale non trovata')).code : null;
       if (existing) {
-        db.prepare('UPDATE custom_fields SET label=?, options=?, required=? WHERE id=?').run(label, options, required, existing.id);
+        db.prepare('UPDATE custom_fields SET label=?, options=?, required=?, doc_type=? WHERE id=?').run(label, options, required, docType, existing.id);
         log(ctx.user.id, 'update', 'custom_field', existing.id);
         return { id: existing.id };
       }
-      const id = Number(db.prepare('INSERT INTO custom_fields (entity, label, kind, options, required, position) VALUES (?,?,?,?,?,?)')
-        .run(entity, label, kind, options, required, nextPos('custom_fields')).lastInsertRowid);
+      const id = Number(db.prepare('INSERT INTO custom_fields (entity, label, kind, options, required, position, doc_type) VALUES (?,?,?,?,?,?,?)')
+        .run(entity, label, kind, options, required, nextPos('custom_fields'), docType).lastInsertRowid);
       log(ctx.user.id, 'create', 'custom_field', id);
       return { id };
     } },
@@ -162,4 +176,5 @@ module.exports = function configServices(db, log) {
 };
 
 module.exports.customValues = customValues;
+module.exports.carryCustom = carryCustom;
 module.exports.MODELS = MODELS;

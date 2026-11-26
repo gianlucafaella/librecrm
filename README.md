@@ -72,7 +72,7 @@ Sul server, in **Causali e campi**:
 
 - **Sezioni del menu:** nuovi gruppi nel menu (es. *Acquisti*).
 - **Causali documento:** nuovi tipi di documento (es. *Ordine fornitore*, *Nota di credito*), ognuno con la sua numerazione (`OF-2026/0001`), un modello (preventivo, ordine o fattura: decide stati e regole), vendita o acquisto, la sezione del menu e i documenti in cui si può convertire.
-- **Campi personalizzati:** campi aggiuntivi nei form di aziende, contatti, opportunità e documenti (testo, numero, data, elenco, sì/no), anche obbligatori. Compaiono anche nell'app Android.
+- **Campi personalizzati:** campi aggiuntivi nei form di aziende, contatti, opportunità e documenti (testo, numero, data, elenco, sì/no), anche obbligatori. I campi dei documenti possono valere per tutte le causali o per una sola (per esempio *Validità offerta* solo nei preventivi). Compaiono anche nell'app Android.
 
 Ogni causale può anche:
 

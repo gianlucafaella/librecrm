@@ -168,3 +168,34 @@ test('campi personalizzati: definizione, validazione, conservazione', () => {
   assert.deepEqual([f.label, f.kind, f.entity, f.options.length], ['Ufficio', 'select', 'contacts', 3]);
   assert.deepEqual(errors, []);
 });
+
+test('2.1 blocco D: campi personalizzati legati a una singola causale', () => {
+  const { admin, errors, company: c } = seed();
+  const company = c.id;
+  const riga = [{ description: 'Consulenza', quantity: 1, unit_price: 100, vat_rate: 22 }];
+  ko(admin.call('fields.save', { entity: 'documents', label: 'X', kind: 'text', doc_type: 'nessuna' }), /Causale non trovata/);
+  const validita = ok(admin.call('fields.save', { entity: 'documents', doc_type: 'quote', label: 'Validità offerta', kind: 'date', required: true })).id;
+  const cig = ok(admin.call('fields.save', { entity: 'documents', label: 'CIG', kind: 'text' })).id;
+  // Un campo delle anagrafiche non prende la causale
+  const az = ok(admin.call('fields.save', { entity: 'companies', doc_type: 'quote', label: 'Settore', kind: 'text' })).id;
+  assert.equal(ok(admin.call('config.get')).fields.find((f) => f.id === az).doc_type, null);
+
+  // Preventivo: campo obbligatorio della sua causale
+  ko(admin.call('documents.save', { type: 'quote', company_id: company, date: '2026-07-01', items: riga }), /Validità offerta è obbligatorio/);
+  const q = ok(admin.call('documents.save', { type: 'quote', company_id: company, date: '2026-07-01', items: riga, custom: { [validita]: '2026-07-31', [cig]: 'Z123' } })).id;
+  assert.deepEqual(JSON.parse(ok(admin.call('documents.get', { id: q })).custom), { [validita]: '2026-07-31', [cig]: 'Z123' });
+
+  // Ordine: il campo del preventivo non vale; nella conversione passa solo il CIG
+  const o = ok(admin.call('documents.convert', { id: q })).id;
+  assert.deepEqual(JSON.parse(ok(admin.call('documents.get', { id: o })).custom), { [cig]: 'Z123' });
+  ok(admin.call('documents.save', { id: o, type: 'order', company_id: company, date: '2026-07-02', items: riga, custom: { [validita]: '2026-08-01' } }));
+  assert.equal(ok(admin.call('documents.get', { id: o })).custom, null);
+
+  // Eliminando una causale spariscono anche i suoi campi
+  ok(admin.call('doctypes.save', { name: 'Offerta', plural: 'Offerte', prefix: 'OFF', model: 'quote', section_id: 1 }));
+  const off = ok(admin.call('config.get')).docTypes.find((t) => t.name === 'Offerta').code;
+  const fo = ok(admin.call('fields.save', { entity: 'documents', doc_type: off, label: 'Nota offerta', kind: 'text' })).id;
+  ok(admin.call('doctypes.delete', { code: off }));
+  assert.equal(ok(admin.call('config.get')).fields.some((f) => f.id === fo), false);
+  assert.deepEqual(errors, []);
+});

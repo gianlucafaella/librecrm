@@ -45,7 +45,7 @@ let CONFIG = { sections: [], docTypes: [], fields: [] };
 export const setConfig = (c) => { CONFIG = c || { sections: [], docTypes: [], fields: [] }; };
 export const getConfig = () => CONFIG;
 export const docType = (code) => CONFIG.docTypes.find((t) => t.code === code) || { code, name: code, plural: code, model: 'quote', converts_to: [] };
-export const fieldsFor = (entity) => CONFIG.fields.filter((f) => f.entity === entity);
+export const fieldsFor = (entity, docType = null) => CONFIG.fields.filter((f) => f.entity === entity && (!f.doc_type || f.doc_type === docType));
 export const parseCustom = (s) => { try { return (typeof s === 'string' ? JSON.parse(s) : s) || {}; } catch { return {}; } };
 // Il fornitore prende il posto del cliente nelle causali di acquisto.
 export const partyLabel = (code) => (docType(code).direction === 'purchase' ? 'Fornitore' : 'Cliente');

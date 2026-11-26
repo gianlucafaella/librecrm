@@ -1,6 +1,6 @@
 'use strict';
 const v = require('../validate');
-const { customValues } = require('./config');
+const { customValues, carryCustom } = require('./config');
 const { REGIMES } = require('../fatturapa');
 
 // Ogni causale (tabella doc_types) segue uno dei tre modelli: stati, regole di modifica e cancellazione vengono dal modello.
@@ -160,7 +160,7 @@ module.exports = function salesServices(db, log) {
         ctx.need(d.type, 'edit');
         if (!EDITABLE[modelOf(d.type)].includes(d.status)) v.fail('Documento non modificabile nello stato attuale');
         if (Number(fields.date.slice(0, 4)) !== d.year) v.fail('Non è possibile cambiare l\'anno di un documento già numerato');
-        const custom = customValues(db, 'documents', p.custom, d.custom);
+        const custom = customValues(db, 'documents', p.custom, d.custom, d.type);
         db.transaction(() => {
           db.prepare('UPDATE documents SET company_id=?, date=?, due_date=?, payment_terms=?, notes=?, custom=? WHERE id=?').run(
             fields.company_id, fields.date, fields.due_date, fields.payment_terms, fields.notes, custom, d.id);
@@ -173,7 +173,7 @@ module.exports = function salesServices(db, log) {
       const t = typeOf(p.type);
       if (!t.direct) v.fail(`${t.plural}: si creano convertendo un altro documento`);
       ctx.need(t.code, 'create');
-      return { id: createDoc(ctx, { ...fields, type: t.code, owner_id: ctx.user.id, custom: customValues(db, 'documents', p.custom ?? {}) }, items) };
+      return { id: createDoc(ctx, { ...fields, type: t.code, owner_id: ctx.user.id, custom: customValues(db, 'documents', p.custom ?? {}, null, t.code) }, items) };
     } },
 
     'documents.fromOpportunity': { perm: 'dynamic', fn: (ctx, p) => {
@@ -214,7 +214,7 @@ module.exports = function salesServices(db, log) {
       const id = db.transaction(() => {
         const newId = createDoc(ctx, {
           type: target.code, company_id: src.company_id, opportunity_id: src.opportunity_id, parent_id: src.id, owner_id: src.owner_id,
-          date, due_date: target.model === 'invoice' ? addDays(date, 30) : null, payment_terms: src.payment_terms, notes: src.notes, custom: src.custom,
+          date, due_date: target.model === 'invoice' ? addDays(date, 30) : null, payment_terms: src.payment_terms, notes: src.notes, custom: carryCustom(db, src.custom, target.code),
         }, getItems.all(src.id));
         if (srcType.model === 'quote') {
           db.prepare("UPDATE documents SET status='accepted', updated_at=CURRENT_TIMESTAMP WHERE id=?").run(src.id);

@@ -84,6 +84,8 @@ function FieldForm({ field, onClose, onSaved }) {
         <button className="btn ghost" onClick={onClose}>Annulla</button><button className="btn primary" onClick={save}>Salva</button></>}>
       <div className="form-grid">
         <Field label="Scheda"><select {...bind('entity')} disabled={!!v.id}>{Object.entries(ENTITIES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+        {v.entity === 'documents' && <Field label="Causale" wide><select value={v.doc_type || ''} onChange={(e) => setV({ ...v, doc_type: e.target.value || null })}>
+          <option value="">Tutte le causali</option>{getConfig().docTypes.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}</select></Field>}
         <Field label="Tipo"><select {...bind('kind')} disabled={!!v.id} onChange={(e) => setV({ ...v, kind: e.target.value })}>{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         <Field label="Etichetta *" wide><input {...bind('label')} autoFocus placeholder="Es. Codice gestionale" /></Field>
         {v.kind === 'select' && <Field label="Voci dell'elenco (una per riga)" wide><textarea rows="4" {...bind('optionsText')} /></Field>}
@@ -120,13 +122,14 @@ export default function Customize({ onChanged }) {
           { key: 'section', label: 'Sezione', render: (r) => section(r.section_id) },
           { key: 'effects', label: 'Effetti', render: (r) => [r.stock_effect === 'load' && 'carico', r.stock_effect === 'unload' && 'scarico', r.accounting && 'contabilità', r.fpa_type].filter(Boolean).join(', ') || '—' },
           { key: 'conv', label: 'Converte in', render: (r) => r.converts_to.map(name).join(', ') || '—' },
+          { key: 'fields', label: 'Campi propri', render: (r) => cfg.fields.filter((f) => f.doc_type === r.code).map((f) => f.label).join(', ') || '—' },
         ]} />
 
       <div className="section-head"><h2>Campi personalizzati</h2><button className="btn" onClick={() => setEdit({ kind: 'field', item: {} })}>+ Nuovo campo</button></div>
       <Table rows={cfg.fields} onRow={(r) => setEdit({ kind: 'field', item: r })} empty="Nessun campo personalizzato."
         columns={[
           { key: 'label', label: 'Campo', render: (r) => <b>{r.label}</b> },
-          { key: 'entity', label: 'Scheda', render: (r) => ENTITIES[r.entity] },
+          { key: 'entity', label: 'Scheda', render: (r) => ENTITIES[r.entity] + (r.doc_type ? ` · ${name(r.doc_type)}` : r.entity === 'documents' ? ' · tutte le causali' : '') },
           { key: 'kind', label: 'Tipo', render: (r) => KINDS[r.kind] + (r.kind === 'select' ? ` (${r.options.length} voci)` : '') },
           { key: 'required', label: 'Obbligatorio', render: (r) => (r.required ? 'Sì' : '') },
         ]} />
