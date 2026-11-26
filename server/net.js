@@ -107,7 +107,7 @@ function createNetServer({ api, db, tls, onError = () => {}, extraHosts = () => 
     return send(res, 200, { ok: true, data: { token, kind: p.kind, name, hosts: hostList() } });
   }
 
-  function handleApi(req, res, msg) {
+  async function handleApi(req, res, msg) {
     const dev = device(req);
     if (!dev) return send(res, 401, { ok: false, error: 'Dispositivo non abbinato o revocato. Ripeti l\'abbinamento.' });
     const method = String(msg && msg.method);
@@ -129,7 +129,7 @@ function createNetServer({ api, db, tls, onError = () => {}, extraHosts = () => 
       if (token) { api.call('auth.logout', null, s); sessions.delete(token); }
       return send(res, 200, { ok: true, data: true });
     }
-    const r = api.call(method, msg.payload, s || { userId: null, channel, deviceId: dev.id });
+    const r = await api.call(method, msg.payload, s || { userId: null, channel, deviceId: dev.id });
     if (/^auth\.(verify2fa|enroll2fa)$/.test(method) && !r.ok) failCount(ip, true);
     return send(res, 200, r);
   }
@@ -145,7 +145,7 @@ function createNetServer({ api, db, tls, onError = () => {}, extraHosts = () => 
           let msg;
           try { msg = JSON.parse(body); } catch { return send(res, 400, { ok: false, error: 'Richiesta non valida' }); }
           if (req.url === '/pair') return handlePair(req, res, msg);
-          return handleApi(req, res, msg);
+          return handleApi(req, res, msg).catch((e) => { onError('net', e); send(res, 500, { ok: false, error: 'Errore imprevisto' }); });
         } catch (e) {
           onError('net', e);
           send(res, 500, { ok: false, error: 'Errore imprevisto' });

@@ -325,6 +325,58 @@ const MIGRATIONS = [
   ALTER TABLE documents ADD COLUMN warehouse_id INTEGER;
   CREATE INDEX idx_moves_warehouse ON stock_moves(product_id, warehouse_id);
   `,
+  // 2.1 blocco K: punti cassa, turni, scontrini (documenti commerciali emessi dal registratore telematico).
+  `
+  CREATE TABLE cash_registers (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    warehouse_id INTEGER NOT NULL DEFAULT 1 REFERENCES warehouses(id),
+    rt_kind TEXT NOT NULL DEFAULT 'none',
+    rt_host TEXT, rt_devid TEXT, rt_departments TEXT,
+    pos_kind TEXT NOT NULL DEFAULT 'manual',
+    sumup_reader TEXT,
+    active INTEGER NOT NULL DEFAULT 1
+  );
+  INSERT INTO cash_registers (id, name) VALUES (1, 'Cassa 1');
+  CREATE TABLE cash_shifts (
+    id INTEGER PRIMARY KEY,
+    register_id INTEGER NOT NULL REFERENCES cash_registers(id),
+    opened_by INTEGER REFERENCES users(id),
+    opened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    opening_float REAL NOT NULL DEFAULT 0,
+    closed_by INTEGER REFERENCES users(id),
+    closed_at TEXT,
+    counted_cash REAL,
+    z_number TEXT, rt_message TEXT
+  );
+  CREATE UNIQUE INDEX idx_shift_open ON cash_shifts(register_id) WHERE closed_at IS NULL;
+  CREATE TABLE receipts (
+    id INTEGER PRIMARY KEY,
+    register_id INTEGER NOT NULL REFERENCES cash_registers(id),
+    shift_id INTEGER NOT NULL REFERENCES cash_shifts(id),
+    year INTEGER NOT NULL, seq INTEGER NOT NULL,
+    user_id INTEGER REFERENCES users(id),
+    gross REAL NOT NULL, discount REAL NOT NULL DEFAULT 0, total REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'issued',
+    rt_number TEXT, rt_message TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (register_id, year, seq)
+  );
+  CREATE TABLE receipt_items (
+    id INTEGER PRIMARY KEY,
+    receipt_id INTEGER NOT NULL REFERENCES receipts(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    product_id INTEGER REFERENCES products(id),
+    description TEXT NOT NULL,
+    quantity REAL NOT NULL, unit_price REAL NOT NULL, discount REAL NOT NULL DEFAULT 0, vat_rate REAL NOT NULL
+  );
+  CREATE TABLE receipt_payments (
+    id INTEGER PRIMARY KEY,
+    receipt_id INTEGER NOT NULL REFERENCES receipts(id) ON DELETE CASCADE,
+    method TEXT NOT NULL, amount REAL NOT NULL, reference TEXT
+  );
+  ALTER TABLE stock_moves ADD COLUMN receipt_id INTEGER;
+  `,
 ];
 
 // key: Buffer di 32 byte (database cifrato SQLCipher, AES-256) oppure null (solo test in memoria).

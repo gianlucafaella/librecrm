@@ -103,7 +103,7 @@ function createConsole({ api, getApi = () => api, distDir, system, documentHtml 
     const a = getApi();
     if (!a) return send(res, 200, { ok: false, error: 'Database bloccato: inserisci la chiave di recupero' }, headers);
     if (AUTH_METHODS.has(method) && tooManyFails()) return send(res, 429, { ok: false, error: 'Troppi tentativi falliti: riprova tra qualche minuto' }, headers);
-    const r = a.call(method, msg.payload, sess.s);
+    const r = await a.call(method, msg.payload, sess.s);
     if (AUTH_METHODS.has(method)) {
       if (!r.ok) fails.push(Date.now());
       else {

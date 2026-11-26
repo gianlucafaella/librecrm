@@ -22,6 +22,7 @@ function loadModules(db) {
     { id: 'assets', label: 'Matricole e garanzie', owned: false },
     { id: 'contracts', label: 'Contratti di assistenza', owned: false },
     { id: 'terminal', label: 'Magazzino rapido (telefono)', owned: false },
+    { id: 'pos', label: 'Cassa', owned: false },
   ];
 }
 

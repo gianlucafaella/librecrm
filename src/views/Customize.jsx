@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { call, getConfig } from '../api';
 import { Badge, Field, Modal, PageHead, Table, confirmDialog, run, useForm, useLoad } from '../ui';
 
@@ -107,9 +107,55 @@ function WarehouseForm({ item, onClose, onSaved }) {
   );
 }
 
+function RegisterForm({ item, whs, onClose, onSaved }) {
+  const [v, bind] = useForm({ warehouse_id: 1, rt_kind: 'none', pos_kind: 'manual', active: true, ...item, active: item.active !== 0 });
+  const save = () => run(() => call('pos.registerSave', v), 'Cassa salvata').then((ok) => ok && onSaved());
+  return (
+    <Modal title={v.id ? 'Modifica cassa' : 'Nuova cassa'} onClose={onClose} width={560}
+      footer={<><span className="spacer" /><button className="btn ghost" onClick={onClose}>Annulla</button><button className="btn primary" onClick={save}>Salva</button></>}>
+      <div className="form-grid">
+        <Field label="Nome della cassa"><input {...bind('name')} autoFocus placeholder="Es. Negozio, Cassa 2" /></Field>
+        <Field label="Scarica la merce dal magazzino"><select {...bind('warehouse_id')}>{(whs || []).filter((w) => w.active).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
+        <Field label="Registratore telematico" wide><select {...bind('rt_kind')}>
+          <option value="none">Nessun RT (solo incasso, per chi emette fatture)</option><option value="epson">Epson RT in rete locale (fpmate.cgi)</option></select></Field>
+        {v.rt_kind === 'epson' && <>
+          <Field label="Indirizzo IP del registratore"><input {...bind('rt_host')} placeholder="192.168.1.50" /></Field>
+          <Field label="ID dispositivo"><input {...bind('rt_devid')} placeholder="local_printer" /></Field>
+          <Field label="Reparti per aliquota IVA (come programmati sull'RT)" wide><input {...bind('rt_departments')} placeholder='{"22":1,"10":2,"5":3,"4":4,"0":5}' /></Field>
+        </>}
+        <Field label="POS per le carte" wide><select {...bind('pos_kind')}>
+          <option value="manual">Importo manuale (qualsiasi POS: l'operatore conferma l'esito)</option><option value="sumup">SumUp Solo (richiede internet)</option></select></Field>
+        {v.pos_kind === 'sumup' && <Field label="ID lettore SumUp" wide><input {...bind('sumup_reader')} placeholder="rdr_…" /></Field>}
+        <label className="field check"><input type="checkbox" {...bind('active', 'checkbox')} checked={!!v.active} /><span>Attiva</span></label>
+      </div>
+    </Modal>
+  );
+}
+
+function SumupForm({ onClose }) {
+  const [cur] = useLoad('pos.sumupGet');
+  const [v, bind, setV] = useForm({});
+  useEffect(() => { if (cur) setV({ merchant_code: cur.merchant_code, affiliate_app_id: cur.affiliate_app_id }); }, [cur]); // eslint-disable-line
+  const save = () => run(() => call('pos.sumupSave', v), 'Impostazioni SumUp salvate').then((ok) => ok && onClose());
+  return (
+    <Modal title="SumUp (facoltativo)" onClose={onClose} width={520}
+      footer={<><span className="spacer" /><button className="btn ghost" onClick={onClose}>Annulla</button><button className="btn primary" onClick={save}>Salva</button></>}>
+      <p className="muted">Serve un account SumUp e internet sul server. L'esito del pagamento lo conferma l'operatore leggendo il display del lettore:
+        la conferma automatica di SumUp richiede un server raggiungibile da internet, sconsigliato con la configurazione solo VPN.</p>
+      <div className="form-grid">
+        <Field label="Codice esercente"><input {...bind('merchant_code')} placeholder="M…" /></Field>
+        <Field label={`Chiave API${cur?.configured ? ' (impostata: lascia vuoto per non cambiarla)' : ''}`}><input type="password" autoComplete="off" {...bind('api_key')} /></Field>
+        <Field label="App ID affiliato"><input {...bind('affiliate_app_id')} /></Field>
+        <Field label="Chiave affiliato"><input type="password" autoComplete="off" {...bind('affiliate_key')} /></Field>
+      </div>
+    </Modal>
+  );
+}
+
 export default function Customize({ onChanged }) {
   const cfg = getConfig();
   const [whs, reloadWhs] = useLoad('warehouses.list');
+  const [regs, reloadRegs] = useLoad('pos.registersAll');
   const [edit, setEdit] = useState(null); // { kind: 'section'|'type'|'field', item }
   const done = () => { setEdit(null); onChanged(); };
   const section = (id) => cfg.sections.find((s) => s.id === id)?.name || '';
@@ -153,6 +199,19 @@ export default function Customize({ onChanged }) {
           { key: 'name', label: 'Magazzino', render: (r) => <><b>{r.name}</b> {r.id === 1 && <Badge>principale</Badge>} {!r.active && <Badge>disattivato</Badge>}</> },
         ]} />
 
+      <div className="section-head"><h2>Casse</h2><div className="actions">
+        <button className="btn ghost" onClick={() => setEdit({ kind: 'sumup' })}>SumUp…</button>
+        <button className="btn" onClick={() => setEdit({ kind: 'register', item: {} })}>+ Nuova cassa</button></div></div>
+      <Table rows={regs} onRow={(r) => setEdit({ kind: 'register', item: r })} empty="Nessuna cassa."
+        columns={[
+          { key: 'name', label: 'Cassa', render: (r) => <><b>{r.name}</b> {!r.active && <Badge>disattivata</Badge>}</> },
+          { key: 'rt', label: 'Registratore', render: (r) => (r.rt_kind === 'epson' ? `Epson RT · ${r.rt_host}` : 'Nessuno') },
+          { key: 'pos', label: 'POS', render: (r) => (r.pos_kind === 'sumup' ? 'SumUp' : 'Manuale') },
+          { key: 'wh', label: 'Magazzino', render: (r) => (whs || []).find((w) => w.id === r.warehouse_id)?.name },
+        ]} />
+
+      {edit?.kind === 'register' && <RegisterForm item={edit.item} whs={whs} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reloadRegs(); }} />}
+      {edit?.kind === 'sumup' && <SumupForm onClose={() => setEdit(null)} />}
       {edit?.kind === 'warehouse' && <WarehouseForm item={edit.item} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reloadWhs(); }} />}
       {edit?.kind === 'section' && <SectionForm section={edit.item} onClose={() => setEdit(null)} onSaved={done} />}
       {edit?.kind === 'type' && <DocTypeForm type={edit.item} onClose={() => setEdit(null)} onSaved={done} />}

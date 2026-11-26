@@ -26,6 +26,7 @@ function createApi(db, { onError = () => {} } = {}) {
     ...require('./aftersales')(db, log),
     ...require('./io')(db, log, internal),
     ...require('./terminal')(db, log, internal),
+    ...require('./pos')(db, log),
   };
   for (const [name, m] of Object.entries(methods)) {
     if (!m.public && !m.self && !m.admin && !m.perm) throw new Error(`Metodo senza permesso dichiarato: ${name}`);
@@ -58,14 +59,21 @@ function createApi(db, { onError = () => {} } = {}) {
         setUser: (u) => { session.userId = u ? u.id : null; session.pending = null; },
       };
       const p = payload && typeof payload === 'object' ? payload : {};
-      return { ok: true, data: m.fn(ctx, p) };
+      const data = m.fn(ctx, p);
+      // Metodi che parlano con dispositivi in rete (registratore, POS): restituiscono una Promise.
+      if (data && typeof data.then === 'function') return data.then((d) => ({ ok: true, data: d }), (e) => fail(name, e));
+      return { ok: true, data };
     } catch (e) {
-      if (e instanceof AppError) return { ok: false, error: e.message };
-      if (e && e.code === 'SQLITE_CONSTRAINT_FOREIGNKEY') return { ok: false, error: 'Riferimento non valido o record collegato ad altri dati' };
-      if (e && e.code === 'SQLITE_BUSY') return { ok: false, error: 'Database occupato, riprova tra un istante' };
-      onError(name, e);
-      return { ok: false, error: 'Errore imprevisto. Dettagli salvati nel file di log.' };
+      return fail(name, e);
     }
+  }
+
+  function fail(name, e) {
+    if (e instanceof AppError) return { ok: false, error: e.message };
+    if (e && e.code === 'SQLITE_CONSTRAINT_FOREIGNKEY') return { ok: false, error: 'Riferimento non valido o record collegato ad altri dati' };
+    if (e && e.code === 'SQLITE_BUSY') return { ok: false, error: 'Database occupato, riprova tra un istante' };
+    onError(name, e);
+    return { ok: false, error: 'Errore imprevisto. Dettagli salvati nel file di log.' };
   }
 
   return { call, currentUserId: () => desktopSession.userId, desktopSession };

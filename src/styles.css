@@ -193,3 +193,24 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 
 /* Magazzini */
 .stock-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 12px; }
+
+/* Cassa */
+.pos-grid { display: grid; grid-template-columns: 1fr 340px; gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .pos-grid { grid-template-columns: 1fr; } }
+.pos-scan { display: flex; gap: 8px; margin-bottom: 10px; }
+.pos-scan input { flex: 1; font-size: 16px; padding: 12px 14px; }
+.pos-hits { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; overflow: hidden; }
+.pos-hits button { display: flex; gap: 8px; text-align: left; border: 0; border-bottom: 1px solid var(--line-soft); background: var(--card); color: var(--text); padding: 9px 12px; cursor: pointer; }
+.pos-hits button:hover { background: var(--hover); } .pos-hits button span { margin-left: auto; color: var(--muted); }
+.pos-lines input, .pos-lines select { width: 80px; padding: 6px 8px; text-align: right; }
+.pos-lines td:first-child input { width: 100%; text-align: left; }
+.pos-empty { text-align: center; padding: 30px 0; }
+.pos-total { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
+.pos-total b { font-size: 34px; letter-spacing: -1px; }
+.pos-pay .row { display: flex; gap: 6px; align-items: center; } .pos-pay .row input { flex: 1; }
+.pos-change { font-size: 20px; font-weight: 700; margin: 4px 0 12px; } .pos-change.neg { color: var(--danger); }
+.pos-open .row { display: flex; gap: 10px; align-items: flex-end; }
+.pos-sum { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; margin-bottom: 14px; } .pos-sum dd { margin: 0; text-align: right; }
+.segmented-d { display: flex; background: var(--surface-3); border-radius: 10px; padding: 3px; }
+.segmented-d button { border: 0; background: none; padding: 7px 12px; border-radius: 8px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.segmented-d button.on { background: var(--card); color: var(--text); box-shadow: var(--shadow); }

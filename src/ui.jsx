@@ -39,7 +39,7 @@ export function Overlays() {
 export function useLoad(method, payload) {
   const key = JSON.stringify(payload ?? null);
   const [data, setData] = useState(null);
-  const reload = useCallback(() => call(method, payload).then(setData).catch(toastError), [method, key]); // eslint-disable-line
+  const reload = useCallback(() => (method ? call(method, payload).then(setData).catch(toastError) : Promise.resolve()), [method, key]); // eslint-disable-line
   useEffect(() => { reload(); }, [reload]);
   return [data, reload];
 }
