@@ -36,7 +36,8 @@ const net = createNetServer({ api, db, tls: ensureTls(db), extraHosts: () => ['1
 
 require('../electron/client.js');
 
-const HELPERS = `window.__t = {
+const HELPERS = `localStorage.removeItem("librecrm.theme"); document.documentElement.dataset.theme = "light";
+window.__t = {
   scope() { const m = document.querySelectorAll('.modal'); return m.length ? m[m.length - 1] : document; },
   setEl(el, value) {
     const proto = el.tagName === 'SELECT' ? HTMLSelectElement : el.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
@@ -89,7 +90,7 @@ app.whenReady().then(async () => {
     check(!(await text()).includes('Di Anna'), 'Il client rispetta la visibilità per proprietario');
 
     // L'admin dal client: 2FA obbligatoria, ma niente configurazione
-    await t(`document.querySelector('.me .icon-btn').click()`); await sleep(700);
+    await t(`document.querySelector('.me .icon-btn[title="Esci"]').click()`); await sleep(700);
     await t(`__t.set('Nome utente','admin'); __t.set('Password','Password1'); __t.click('Accedi')`); await sleep(900);
     check((await text()).includes('Verifica in due passaggi'), 'Admin dal client: richiesto il codice 2FA');
     await t(`__t.set('Codice','${totp.codeAt(secret, totp.currentStep() + 1)}'); __t.click('Conferma')`); await sleep(1000);

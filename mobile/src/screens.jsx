@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { DOC_STATUS, PRIORITY, SHIP_STATUS, STAGES, TICKET_STATUS, can, docType, eur, fmtDate, getConfig, lineNet, parseCustom, partyLabel, stageOf, todayISO } from '../../src/api';
 import { call } from './net';
+import { THEMES, getTheme, setTheme } from '../../src/theme';
 import { Badge, CustomFields, CustomValues, Empty, Field, Search, Segmented, Sheet, matches, run, useForm, useLoad } from './ui';
 
 const Header = ({ title, sub, children }) => <header className="page-head"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children}</header>;
@@ -470,6 +471,8 @@ export function More({ user, server, onLogout, onForget }) {
         <button className="btn danger block" onClick={onLogout}>Esci</button>
         <button className="btn ghost block" onClick={onForget}>Scollega questo telefono</button>
       </div>
+      <h3 className="section">Tema</h3>
+      <ThemePick />
       {can('shipments') && <h3 className="section">Spedizioni</h3>}
       {can('shipments') && <Loading data={ships} />}
       {ships && !ships.length && <Empty>Nessuna spedizione.</Empty>}
@@ -493,5 +496,14 @@ export function More({ user, server, onLogout, onForget }) {
         ))}
       </div>
     </>
+  );
+}
+
+function ThemePick() {
+  const [t, setT] = useState(getTheme());
+  return (
+    <div className="theme-pick">
+      {Object.entries(THEMES).map(([k, l]) => <button key={k} className={t === k ? 'on' : ''} onClick={() => { setTheme(k); setT(k); }}>{l}</button>)}
+    </div>
   );
 }

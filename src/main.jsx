@@ -1,3 +1,5 @@
+import './theme.css';
+import './theme';
 import './webBridge';
 import { createRoot } from 'react-dom/client';
 import App from './App';

@@ -1,0 +1,30 @@
+/* Colori di LibreCRM (rosso, come il logo), condivisi da desktop e app Android.
+   Tema chiaro predefinito; il tema scuro si attiva con <html data-theme="dark"> (vedi src/theme.js). */
+:root {
+  color-scheme: light;
+  --bg: #f5f5f7; --card: #fff; --surface-2: #fafafa; --surface-3: #f3f4f6; --hover: #fff5f5;
+  --text: #111827; --text-2: #4b5563; --muted: #6b7280;
+  --line: #e5e7eb; --line-soft: #f0f1f3; --line-strong: #d1d5db;
+  --primary: #dc2626; --primary-2: #e11d48; --primary-rgb: 220, 38, 38; --primary-2-rgb: 225, 29, 72;
+  --primary-soft: #fef2f2; --primary-soft-2: #fee2e2; --primary-line: #fecaca; --primary-text: #b91c1c;
+  --danger: #ef4444; --danger-soft: #fef2f2; --danger-text: #b91c1c;
+  --sidebar-1: #111114; --sidebar-2: #2a0e12; --toast: #111827; --tabbar: rgba(255, 255, 255, .96);
+  --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 6px 24px rgba(15, 23, 42, .06);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e0f13; --card: #17191f; --surface-2: #1b1e25; --surface-3: #23262e; --hover: #241a1d;
+  --text: #e6e7ea; --text-2: #c3c7cf; --muted: #8c93a1;
+  --line: #2c3039; --line-soft: #22252c; --line-strong: #3a3f4a;
+  --primary: #ef4444; --primary-2: #f43f5e; --primary-rgb: 239, 68, 68; --primary-2-rgb: 244, 63, 94;
+  --primary-soft: rgba(239, 68, 68, .14); --primary-soft-2: rgba(239, 68, 68, .22); --primary-line: rgba(248, 113, 113, .35); --primary-text: #fca5a5;
+  --danger-soft: rgba(239, 68, 68, .14); --danger-text: #fca5a5;
+  --sidebar-1: #09090b; --sidebar-2: #1d0b0e; --toast: #2a2d35; --tabbar: rgba(23, 25, 31, .96);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 24px rgba(0, 0, 0, .35);
+}
+[data-theme="dark"] .badge.gray { background: #2a2e37; color: #c3c7cf; }
+[data-theme="dark"] .badge.blue { background: rgba(14, 165, 233, .16); color: #7dd3fc; }
+[data-theme="dark"] .badge.green { background: rgba(34, 197, 94, .16); color: #86efac; }
+[data-theme="dark"] .badge.red { background: rgba(239, 68, 68, .16); color: #fca5a5; }
+[data-theme="dark"] .badge.amber { background: rgba(245, 158, 11, .16); color: #fcd34d; }
+[data-theme="dark"] .badge.violet { background: rgba(139, 92, 246, .18); color: #c4b5fd; }

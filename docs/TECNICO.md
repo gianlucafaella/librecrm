@@ -141,6 +141,19 @@ crm/
   - l'interfaccia usa `src/assets/logo.svg` sia come `.logo` sia come favicon;
   - le immagini social si rigenerano con `social/genera/genera.js`, che usa lo stesso SVG.
 
+## Colori e tema chiaro/scuro (2.1)
+
+- **Colori in un solo file:** tutti i colori dell'interfaccia sono variabili CSS in `src/theme.css`, condiviso da desktop e app Android.
+  - Palette rossa come il logo (`--primary` `#dc2626`).
+  - Il blocco `[data-theme="dark"]` ridefinisce sfondi, superfici, testi, linee e badge.
+  - `styles.css` e `mobile.css` non contengono più colori fissi, a parte i colori dei dati (fasi, stati, KPI) e le anteprime su fondo bianco (QR e logo aziendale).
+- **`src/theme.js`:** la preferenza `light`, `dark` o `system` è salvata in `localStorage` (`librecrm.theme`) su ogni dispositivo. Imposta `data-theme` su `<html>` prima che React parta e segue `prefers-color-scheme` quando vale `system`. Il predefinito è chiaro.
+- **Scelta del tema:**
+  - desktop: pulsante ☀ / ☾ / ◐ accanto a "Esci" nella barra laterale;
+  - app Android: sezione "Tema" in *Altro*.
+  - I PDF restano sempre chiari.
+- **Test e2e:** gli helper forzano il tema chiaro, così le schermate restano uguali. Il pulsante "Esci" si seleziona con `[title="Esci"]`.
+
 ## Postvendita (fase 4)
 
 - **Migrazione 5:** tabelle `service_contracts` (cliente, periodo, ore incluse facoltative, importo), `assets` (matricola univoca, cliente, articolo facoltativo, data di vendita, fine garanzia), `tickets` (numero `TK-anno/0001` o `RMA-anno/0001`, tipo `support` | `rma`, cliente, contatto, matricola, contratto, priorità, stato `open` → `in_progress` → `waiting` → `resolved` → `closed`, assegnatario, articolo e quantità del reso, soluzione, date di rientro e chiusura) e `interventions` (data, ore, lavoro svolto, da fatturare, tecnico). `stock_moves.ticket_id` lega il movimento del reso al ticket.

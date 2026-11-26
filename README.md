@@ -70,6 +70,14 @@ Copia `LibreCRM-Android-2.0.0.apk` sul telefono e installalo (Android chiederà 
 
 Un'opportunità può avere delle **righe** con articoli di magazzino, articoli di vendita e servizi: il suo valore si calcola da quelle righe. Dall'opportunità si crea un **preventivo** o direttamente un **ordine**, che riprende cliente e righe. L'opportunità mostra i documenti che ne sono nati e ogni documento ha il link all'opportunità di origine. Creando un ordine, l'opportunità diventa *vinta*.
 
+## Tema chiaro e scuro
+
+Ogni utente sceglie il tema su ogni dispositivo:
+- sul PC con il pulsante ☀ / ☾ / ◐ in basso nella barra laterale;
+- sul telefono in *Altro → Tema*.
+
+I temi disponibili sono chiaro, scuro o "come il sistema".
+
 ## Logo dell'azienda
 
 In **Impostazioni** l'amministratore può caricare il logo dell'azienda (PNG o JPG, al massimo 512 KB). Il logo compare nell'intestazione di preventivi, ordini e fatture in PDF.

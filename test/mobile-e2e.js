@@ -83,7 +83,7 @@ app.whenReady().then(async () => {
     const t = (js) => win.webContents.executeJavaScript(`(async () => { ${js} })()`, true);
     const text = () => t('return document.body.innerText');
     const shot = (n) => win.webContents.capturePage().then((img) => fs.writeFileSync(path.join(SHOTS, n + '.png'), img.toPNG()));
-    await t(`window.__set = (label, value) => {
+    await t(`localStorage.removeItem("librecrm.theme"); document.documentElement.dataset.theme = "light"; window.__set = (label, value) => {
       const f = [...document.querySelectorAll('.field')].find((x) => x.textContent.trim().startsWith(label));
       if (!f) throw new Error('Campo non trovato: ' + label);
       const el = f.querySelector('input,select,textarea');

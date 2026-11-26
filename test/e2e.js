@@ -27,6 +27,7 @@ async function shot(name) {
 
 // Helper iniettati nella pagina: compilano i campi come farebbe l'utente.
 const HELPERS = `
+localStorage.removeItem("librecrm.theme"); document.documentElement.dataset.theme = "light"; // schermate sempre nel tema chiaro
 window.__t = {
   scope() { const m = document.querySelectorAll('.modal'); return m.length ? m[m.length - 1] : document; },
   setEl(el, value) {
@@ -225,7 +226,7 @@ app.whenReady().then(async () => {
     });
     await shot('09-dispositivi');
     await step('Logout e login come utente', async () => {
-      await t(`document.querySelector('.me .icon-btn').click()`); await sleep(500); await expectText('Accedi a LibreCRM');
+      await t(`document.querySelector('.me .icon-btn[title="Esci"]').click()`); await sleep(500); await expectText('Accedi a LibreCRM');
       await t(`__t.set('Nome utente','mario'); __t.set('Password','sbagliata1'); __t.click('Accedi')`); await sleep(400); await expectText('non corretti');
       await t(`__t.set('Password','Mario2026'); __t.click('Accedi')`); await sleep(700); await expectText('Ciao, Mario');
     });
@@ -238,7 +239,7 @@ app.whenReady().then(async () => {
       if (await t(`return [...document.querySelectorAll('button')].some((b) => b.textContent === 'Elimina')`)) throw new Error('Pulsante Elimina visibile');
     });
     await step('Admin: nuovo accesso con codice 2FA', async () => {
-      await t(`document.querySelector('.me .icon-btn').click()`); await sleep(500);
+      await t(`document.querySelector('.me .icon-btn[title="Esci"]').click()`); await sleep(500);
       await t(`__t.set('Nome utente','admin'); __t.set('Password','Password1'); __t.click('Accedi')`); await sleep(500);
       await expectText('Verifica in due passaggi');
       await t(`__t.set('Codice','${nextCode()}'); __t.click('Conferma')`); await sleep(700);

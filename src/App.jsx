@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { call, can, getConfig, setConfig, setPerms, system } from './api';
 import { Overlays, toastError } from './ui';
+import { THEMES, getTheme, setTheme } from './theme';
 import Login, { Pair, Unlock } from './views/Login';
 import Dashboard from './views/Dashboard';
 import Pipeline from './views/Pipeline';
@@ -126,6 +127,7 @@ export default function App() {
         <div className="me">
           <div className="avatar">{user.full_name.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()}</div>
           <div className="me-info"><b>{user.full_name}</b><small>{user.role === 'admin' ? 'Amministratore' : 'Utente'}</small></div>
+          <ThemeButton />
           <button className="icon-btn light" title="Esci" onClick={() => call('auth.logout').then(() => { go('dashboard'); setPerms(null); setStatus({ needsSetup: false, user: null }); })}>⏻</button>
         </div>
       </aside>
@@ -133,4 +135,13 @@ export default function App() {
       <Overlays />
     </div>
   );
+}
+
+// Tema dell'interfaccia su questo computer: chiaro → scuro → come il sistema.
+const NEXT_THEME = { light: 'dark', dark: 'system', system: 'light' };
+const THEME_ICON = { light: '☀', dark: '☾', system: '◐' };
+function ThemeButton() {
+  const [t, setT] = useState(getTheme());
+  const next = () => { setTheme(NEXT_THEME[t]); setT(NEXT_THEME[t]); };
+  return <button className="icon-btn light" title={`Tema: ${THEMES[t].toLowerCase()} (clic per cambiare)`} aria-label="Cambia tema" onClick={next}>{THEME_ICON[t]}</button>;
 }
