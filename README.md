@@ -1,4 +1,6 @@
-# LibreCRM
+![LibreCRM – Il CRM/ERP europeo, semplice e libero](docs/screenshots/librecrm-social.png)
+
+# LibreCRM - il CRM/ERP europeo, semplice e libero.
 
 **CRM ed ERP open source per piccole aziende.** Un **server** in ufficio (Windows o Linux/Docker), **client Windows** per gli altri PC e **app Android** per chi è fuori. I dati restano sul tuo server, in un database cifrato: nessun cloud, nessun abbonamento.
 
