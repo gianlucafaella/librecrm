@@ -114,6 +114,21 @@ crm/
   - nelle righe dei documenti tutti e tre i tipi sono selezionabili;
   - l'app Android mostra in "Magazzino" solo gli articoli `stock`.
 
+## Opportunità collegate al flusso (2.1, blocco E)
+
+- **Migrazione 9:** tabella `opportunity_items` con le stesse colonne delle righe dei documenti (articolo, descrizione, quantità, prezzo, sconto, IVA, natura) e `ON DELETE CASCADE`.
+- **`opportunities.save`:**
+  - `items` è facoltativo: se non viene inviato, le righe restano invariate, così l'app Android continua a funzionare; se è un array vuoto, le righe vengono tolte.
+  - Con delle righe, `amount` è l'imponibile calcolato dalle righe (`computeTotals`); senza righe resta il valore inserito a mano.
+  - La validazione è la stessa dei documenti (`parseItems`, esportata da `sales.js`).
+- **`opportunities.get`:** restituisce le righe (con `product_kind`) e i documenti con `opportunity_id`, limitati da `docScope` ai documenti che l'utente può vedere.
+- **`documents.fromOpportunity`:**
+  - accetta `type`, cioè una causale di vendita con modello `quote` o `order`. Il predefinito è `quote` e serve il permesso di creazione su quella causale;
+  - copia le righe dell'opportunità; se non ce ne sono, crea una riga con titolo e valore come prima;
+  - con un preventivo, l'opportunità passa a "proposta"; con un ordine passa subito a "vinta".
+- **`documents.get`:** include `opportunity { id, title }`. Il documento mostra il link "← Opportunità" e la scheda dell'opportunità elenca i suoi documenti.
+- **Interfaccia:** le righe sono il componente condiviso `src/views/Items.jsx` (`ItemsTable`), usato da documenti e opportunità. Nell'elenco degli articoli compaiono anche il tipo servizio o articolo di vendita.
+
 ## Postvendita (fase 4)
 
 - **Migrazione 5:** tabelle `service_contracts` (cliente, periodo, ore incluse facoltative, importo), `assets` (matricola univoca, cliente, articolo facoltativo, data di vendita, fine garanzia), `tickets` (numero `TK-anno/0001` o `RMA-anno/0001`, tipo `support` | `rma`, cliente, contatto, matricola, contratto, priorità, stato `open` → `in_progress` → `waiting` → `resolved` → `closed`, assegnatario, articolo e quantità del reso, soluzione, date di rientro e chiusura) e `interventions` (data, ore, lavoro svolto, da fatturare, tecnico). `stock_moves.ticket_id` lega il movimento del reso al ticket.
@@ -182,11 +197,11 @@ Guida per l'utente: [DOCKER.md](DOCKER.md).
 
 `LIBRECRM_DATA_DIR` (cartella dati, salta la domanda del primo avvio), `LIBRECRM_NET_HOST` (indirizzo di ascolto, predefinito `0.0.0.0`; i test usano `127.0.0.1`).
 
-## Test (26/11/2026, 2.1 blocco D)
+## Test (26/11/2026, 2.1 blocco E)
 
 | Comando | Esito | Cosa copre |
 |---|---|---|
-| `npm test` | 37/37 | backend (permessi, 2FA, flusso vendite, input malevoli), database cifrato e chiave, rete HTTPS (pinning, abbinamento monouso e per tipo, canali, revoca), PDF, cartella dati, migrazione 3 con dati esistenti, causali (numerazione, permessi, conversioni, eliminazione), campi personalizzati (validazione, conservazione), migrazione 4, magazzino (carico/scarico dalle causali, modifica, annullamento, rettifiche, rigenerazione al cambio di effetto), permessi magazzino e contabilità, scadenzario, note di credito, riepilogo IVA, XML FatturaPA (controlli, escape, riepiloghi, cliente estero, tag bilanciati e ordine degli elementi), postvendita (matricole e garanzia, contratti e ore consumate, collegamenti coerenti al cliente, visibilità e assegnazione dei ticket, interventi, chiusura e riapertura, reso RMA con rientro unico, permessi predefiniti), rete remota (indirizzi VPN e ordine, link del QR, impronta completa, ripiego solo se la richiesta non è partita), server Linux headless come processo separato (chiave in cartella separata, console: Host/Origin/header, cookie rinnovato, sessione senza login, PDF protetto, limite tentativi, indirizzi da `LIBRECRM_HOSTS`, abbinamento HTTPS di un client, sblocco con chiave di recupero) |
+| `npm test` | 38/38 | backend (permessi, 2FA, flusso vendite, input malevoli), database cifrato e chiave, rete HTTPS (pinning, abbinamento monouso e per tipo, canali, revoca), PDF, cartella dati, migrazione 3 con dati esistenti, causali (numerazione, permessi, conversioni, eliminazione), campi personalizzati (validazione, conservazione), migrazione 4, magazzino (carico/scarico dalle causali, modifica, annullamento, rettifiche, rigenerazione al cambio di effetto), permessi magazzino e contabilità, scadenzario, note di credito, riepilogo IVA, XML FatturaPA (controlli, escape, riepiloghi, cliente estero, tag bilanciati e ordine degli elementi), postvendita (matricole e garanzia, contratti e ore consumate, collegamenti coerenti al cliente, visibilità e assegnazione dei ticket, interventi, chiusura e riapertura, reso RMA con rientro unico, permessi predefiniti), rete remota (indirizzi VPN e ordine, link del QR, impronta completa, ripiego solo se la richiesta non è partita), server Linux headless come processo separato (chiave in cartella separata, console: Host/Origin/header, cookie rinnovato, sessione senza login, PDF protetto, limite tentativi, indirizzi da `LIBRECRM_HOSTS`, abbinamento HTTPS di un client, sblocco con chiave di recupero) |
 | `electron test/e2e.js` | 33/33 | server reale: chiave di recupero, setup con 2FA (QR, codice errato, codici di recupero), flusso vendite completo con PDF, utente con permessi personalizzati, rete e codice di abbinamento con QR e link, login utente senza area di configurazione e senza fatture, admin con 2FA, nuova sezione/causale/campo, campo obbligatorio nel form azienda, ordine con causale personalizzata e numerazione propria, nuovo articolo, fattura fornitore che carica il magazzino, scadenzario con pagamento e riepilogo IVA, matricola e contratto, ticket con garanzia, intervento e chiusura |
 | `electron test/client-e2e.js` | 17/17 | client reale contro server HTTPS: impronta sbagliata, abbinamento, token protetto, login, dati via rete, admin senza configurazione, revoca, abbinamento dal link, server spostato su un altro indirizzo (ripiego e indirizzo ricordato) |
 | `electron test/mobile-e2e.js` | 18/18 | bundle mobile in formato telefono contro server reale: abbinamento (impronta e tipo di codice), permessi Android, causale personalizzata, campo personalizzato compilato dal telefono, creazione dati, magazzino consultabile, ticket assegnato e intervento registrato dal tecnico, admin con 2FA, revoca, abbinamento dal link del QR, ripiego su un altro indirizzo |

@@ -66,6 +66,10 @@ Copia `LibreCRM-Android-2.0.0.apk` sul telefono e installalo (Android chiederà 
 
 **Da fuori ufficio:** non aprire la porta sul router. Usa una VPN (Tailscale o Headscale): vedi [docs/RETE-REMOTA.md](docs/RETE-REMOTA.md). I dispositivi abbinati con il QR conoscono sia l'indirizzo dell'ufficio sia quello VPN e passano da uno all'altro da soli.
 
+## Opportunità
+
+Un'opportunità può avere delle **righe** con articoli di magazzino, articoli di vendita e servizi: il suo valore si calcola da quelle righe. Dall'opportunità si crea un **preventivo** o direttamente un **ordine**, che riprende cliente e righe. L'opportunità mostra i documenti che ne sono nati e ogni documento ha il link all'opportunità di origine. Creando un ordine, l'opportunità diventa *vinta*.
+
 ## Personalizzazione
 
 Sul server, in **Causali e campi**:

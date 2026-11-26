@@ -247,3 +247,44 @@ test('2.1 blocco A: articoli di magazzino, di vendita e servizi nelle righe', ()
   ok(admin.call('products.save', { ...ok(admin.call('products.get', { id: vend })), kind: 'service' }));
   assert.deepEqual(errors, []);
 });
+
+test('2.1 blocco E: righe dell opportunita e documento collegato', () => {
+  const { admin, mario, errors, cliente, vite } = seed();
+  const serv = ok(admin.call('products.save', { kind: 'service', code: 'INST', name: 'Installazione', price: 50 })).id;
+  const righe = [
+    { description: 'Vite', quantity: 100, unit_price: 0.5, vat_rate: 22, product_id: vite },
+    { description: 'Installazione', quantity: 2, unit_price: 50, discount: 10, vat_rate: 22, product_id: serv },
+  ];
+  const opp = ok(admin.call('opportunities.save', { title: 'Impianto', company_id: cliente, amount: 1, items: righe })).id;
+  let o = ok(admin.call('opportunities.get', { id: opp }));
+  assert.equal(o.amount, 140, 'valore = imponibile delle righe');
+  assert.deepEqual(o.items.map((i) => i.product_kind), ['stock', 'service']);
+  // Salvataggio senza righe nel payload: restano quelle salvate
+  ok(admin.call('opportunities.save', { id: opp, title: 'Impianto', company_id: cliente, stage: 'qualification' }));
+  assert.equal(ok(admin.call('opportunities.get', { id: opp })).items.length, 2);
+
+  // Preventivo dalle righe, collegato nei due sensi
+  const q = ok(admin.call('documents.fromOpportunity', { id: opp })).id;
+  const doc = ok(admin.call('documents.get', { id: q }));
+  assert.deepEqual(doc.items.map((i) => [i.product_id, i.quantity]), [[vite, 100], [serv, 2]]);
+  assert.equal(doc.subtotal, 140);
+  assert.deepEqual(doc.opportunity, { id: opp, title: 'Impianto' });
+  o = ok(admin.call('opportunities.get', { id: opp }));
+  assert.equal(o.stage, 'proposal');
+  assert.deepEqual(o.documents.map((d) => d.id), [q]);
+  // Mario non vede l'opportunita dell'amministratore
+  ko(mario.call('opportunities.get', { id: opp }), /non trovata/);
+
+  // Ordine diretto dall'opportunita: l'opportunita diventa vinta. Le fatture non si creano da qui.
+  ko(admin.call('documents.fromOpportunity', { id: opp, type: 'invoice' }), /non si creano da un'opportunità/);
+  const ord = ok(admin.call('documents.fromOpportunity', { id: opp, type: 'order' })).id;
+  assert.equal(ok(admin.call('documents.get', { id: ord })).items.length, 2);
+  assert.equal(ok(admin.call('opportunities.get', { id: opp })).stage, 'won');
+  ko(admin.call('documents.fromOpportunity', { id: opp }), /già chiusa/);
+
+  // Righe tolte: si torna al valore inserito a mano; senza righe il documento ha la riga con il titolo
+  const opp2 = ok(admin.call('opportunities.save', { title: 'Consulenza', company_id: cliente, amount: 300, items: [] })).id;
+  const q2 = ok(admin.call('documents.fromOpportunity', { id: opp2 })).id;
+  assert.deepEqual(ok(admin.call('documents.get', { id: q2 })).items.map((i) => [i.description, i.unit_price]), [['Consulenza', 300]]);
+  assert.deepEqual(errors, []);
+});

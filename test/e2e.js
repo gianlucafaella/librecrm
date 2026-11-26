@@ -153,7 +153,7 @@ app.whenReady().then(async () => {
     await step('Da opportunità a preventivo', async () => {
       await t(`[...document.querySelectorAll('.kcard')][0].click()`); await sleep(400);
       await t(`__t.click('Crea preventivo')`); await sleep(800);
-      await expectText('Preventivo PRV-');
+      await expectText('Preventivo PRV-'); await expectText('Opportunità Fornitura 50 licenze');
       const terms = await t(`return [...__t.scope().querySelectorAll('input')].map((i) => i.value).join('|')`);
       if (!terms.includes('Bonifico 30 gg d.f.')) throw new Error('Condizioni di pagamento predefinite non applicate');
     });

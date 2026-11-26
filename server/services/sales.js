@@ -55,6 +55,7 @@ function parseItems(items) {
 
 module.exports = function salesServices(db, log) {
   const getDoc = db.prepare('SELECT * FROM documents WHERE id=?');
+  const oppItems = db.prepare('SELECT description, quantity, unit_price, discount, vat_rate, product_id, vat_nature FROM opportunity_items WHERE opportunity_id=? ORDER BY position');
   const getItems = db.prepare(`SELECT i.description, i.quantity, i.unit_price, i.discount, i.vat_rate, i.product_id, i.vat_nature, p.code product_code, p.unit, p.kind product_kind
     FROM document_items i LEFT JOIN products p ON p.id=i.product_id WHERE i.document_id=? ORDER BY i.position`);
   const insItem = db.prepare('INSERT INTO document_items (document_id, position, description, quantity, unit_price, discount, vat_rate, product_id, vat_nature) VALUES (?,?,?,?,?,?,?,?,?)');
@@ -141,8 +142,9 @@ module.exports = function salesServices(db, log) {
       const parent = d.parent_id ? db.prepare('SELECT id, type, number FROM documents WHERE id=?').get(d.parent_id) : null;
       const t = typeOf(d.type);
       const model = t.model;
+      const opportunity = d.opportunity_id ? db.prepare('SELECT id, title FROM opportunities WHERE id=?').get(d.opportunity_id) : null;
       const shipments = model === 'order' ? db.prepare('SELECT * FROM shipments WHERE order_id=? ORDER BY id').all(d.id) : [];
-      return { ...d, type_name: t.name, model, direction: t.direction, fpa_type: t.fpa_type, stock_effect: t.stock_effect, items: getItems.all(d.id), company, parent, children: children(d.id), shipments, editable: EDITABLE[model].includes(d.status) };
+      return { ...d, type_name: t.name, model, direction: t.direction, fpa_type: t.fpa_type, stock_effect: t.stock_effect, items: getItems.all(d.id), company, parent, children: children(d.id), opportunity, shipments, editable: EDITABLE[model].includes(d.status) };
     } },
 
     'documents.save': { perm: 'dynamic', fn: (ctx, p) => {
@@ -176,8 +178,11 @@ module.exports = function salesServices(db, log) {
       return { id: createDoc(ctx, { ...fields, type: t.code, owner_id: ctx.user.id, custom: customValues(db, 'documents', p.custom ?? {}, null, t.code) }, items) };
     } },
 
+    // Dall'opportunità nasce un preventivo o un ordine (causali di vendita con quei modelli) con le sue righe.
     'documents.fromOpportunity': { perm: 'dynamic', fn: (ctx, p) => {
-      ctx.need('quote', 'create');
+      const t = typeOf(p.type ?? 'quote');
+      if (t.direction !== 'sale' || !['quote', 'order'].includes(t.model)) v.fail(`${t.plural}: non si creano da un'opportunità`);
+      ctx.need(t.code, 'create');
       ctx.need('opportunities', 'view');
       const o = db.prepare('SELECT * FROM opportunities WHERE id=?').get(v.id(p.id, 'Opportunità'));
       if (!o || (!ctx.all('opportunities') && o.owner_id !== ctx.user.id)) v.fail('Opportunità non trovata');
@@ -185,10 +190,13 @@ module.exports = function salesServices(db, log) {
       const date = today();
       const id = db.transaction(() => {
         const newId = createDoc(ctx, {
-          type: 'quote', company_id: o.company_id, opportunity_id: o.id, owner_id: o.owner_id, date,
-          due_date: addDays(date, Number(setting('quote_validity_days', 30))), payment_terms: setting('default_payment_terms', null),
-        }, [{ description: o.title, quantity: 1, unit_price: o.amount, discount: 0, vat_rate: Number(setting('default_vat', 22)) }]);
-        if (['prospect', 'qualification'].includes(o.stage)) {
+          type: t.code, company_id: o.company_id, opportunity_id: o.id, owner_id: o.owner_id, date,
+          due_date: t.model === 'quote' ? addDays(date, Number(setting('quote_validity_days', 30))) : null, payment_terms: setting('default_payment_terms', null),
+        }, oppItems.all(o.id).length ? oppItems.all(o.id)
+          : [{ description: o.title, quantity: 1, unit_price: o.amount, discount: 0, vat_rate: Number(setting('default_vat', 22)) }]);
+        if (t.model === 'order') {
+          db.prepare("UPDATE opportunities SET stage='won', probability=100, updated_at=CURRENT_TIMESTAMP WHERE id=?").run(o.id);
+        } else if (['prospect', 'qualification'].includes(o.stage)) {
           db.prepare("UPDATE opportunities SET stage='proposal', probability=50, updated_at=CURRENT_TIMESTAMP WHERE id=?").run(o.id);
         }
         return newId;
@@ -334,4 +342,5 @@ module.exports = function salesServices(db, log) {
 };
 
 module.exports.computeTotals = computeTotals;
+module.exports.parseItems = parseItems;
 module.exports.docScope = docScope;

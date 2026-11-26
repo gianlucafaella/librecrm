@@ -298,6 +298,19 @@ const MIGRATIONS = [
   `
   ALTER TABLE custom_fields ADD COLUMN doc_type TEXT REFERENCES doc_types(code) ON DELETE CASCADE;
   `,
+  // 2.1 blocco E: righe delle opportunità (articoli, articoli di vendita, servizi), copiate nel documento creato.
+  `
+  CREATE TABLE opportunity_items (
+    id INTEGER PRIMARY KEY,
+    opportunity_id INTEGER NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    product_id INTEGER REFERENCES products(id),
+    description TEXT NOT NULL,
+    quantity REAL NOT NULL, unit_price REAL NOT NULL, discount REAL NOT NULL DEFAULT 0, vat_rate REAL NOT NULL,
+    vat_nature TEXT
+  );
+  CREATE INDEX idx_opp_items ON opportunity_items(opportunity_id);
+  `,
 ];
 
 // key: Buffer di 32 byte (database cifrato SQLCipher, AES-256) oppure null (solo test in memoria).

@@ -3,7 +3,7 @@ const v = require('../validate');
 
 const STAGES = ['prospect', 'qualification', 'proposal', 'negotiation', 'won', 'lost'];
 const STAGE_PROBABILITY = { prospect: 10, qualification: 25, proposal: 50, negotiation: 75, won: 100, lost: 0 };
-const { docScope } = require('./sales');
+const { docScope, parseItems, computeTotals } = require('./sales');
 const { customValues } = require('./config');
 
 module.exports = function crmServices(db, log) {
@@ -13,6 +13,12 @@ module.exports = function crmServices(db, log) {
     const o = getOpp.get(v.id(id, 'Opportunità'));
     if (!o || (!ctx.all('opportunities') && o.owner_id !== ctx.user.id)) v.fail('Opportunità non trovata');
     return o;
+  }
+
+  function saveItems(oppId, items) {
+    db.prepare('DELETE FROM opportunity_items WHERE opportunity_id=?').run(oppId);
+    const ins = db.prepare('INSERT INTO opportunity_items (opportunity_id, position, product_id, description, quantity, unit_price, discount, vat_rate, vat_nature) VALUES (?,?,?,?,?,?,?,?,?)');
+    items.forEach((i, n) => ins.run(oppId, n, i.product_id, i.description, i.quantity, i.unit_price, i.discount, i.vat_rate, i.vat_nature));
   }
 
   // Codice destinatario SDI: 7 caratteri (6 per la pubblica amministrazione).
@@ -127,9 +133,12 @@ module.exports = function crmServices(db, log) {
         if (!db.prepare('SELECT 1 FROM users WHERE id=? AND active=1').get(ownerId)) v.fail('Responsabile non valido');
       }
       const prob = v.number(p.probability, 'Probabilità', { min: 0, max: 100, int: true });
+      // Righe facoltative: se presenti, il valore dell'opportunità è il loro imponibile. Non inviate = restano quelle salvate.
+      const items = p.items === undefined ? null : (Array.isArray(p.items) && p.items.length ? parseItems(p.items) : []);
+      for (const i of items || []) if (i.product_id && !db.prepare('SELECT 1 FROM products WHERE id=?').get(i.product_id)) v.fail('Articolo non trovato');
       const f = [
         v.text(p.title, 'Titolo', { required: true, max: 200 }), companyId, contactId,
-        v.number(p.amount, 'Valore', { min: 0, max: 1e12 }) || 0, stage,
+        items?.length ? computeTotals(items).subtotal : v.number(p.amount, 'Valore', { min: 0, max: 1e12 }) || 0, stage,
         stage === 'won' ? 100 : stage === 'lost' ? 0 : (prob ?? STAGE_PROBABILITY[stage]),
         v.date(p.expected_close, 'Chiusura prevista'), v.text(p.source, 'Origine', { max: 100 }),
         v.text(p.notes, 'Note', { max: 5000 }), stage === 'lost' ? v.text(p.lost_reason, 'Motivo perdita', { max: 500 }) : null,
@@ -137,15 +146,32 @@ module.exports = function crmServices(db, log) {
       if (p.id) {
         const o = visibleOpp(ctx, p.id);
         if (!ctx.all('opportunities')) ownerId = o.owner_id;
-        db.prepare(`UPDATE opportunities SET title=?, company_id=?, contact_id=?, amount=?, stage=?, probability=?, expected_close=?,
-          source=?, notes=?, lost_reason=?, owner_id=?, custom=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`).run(...f, ownerId, customValues(db, 'opportunities', p.custom, o.custom), o.id);
+        db.transaction(() => {
+          db.prepare(`UPDATE opportunities SET title=?, company_id=?, contact_id=?, amount=?, stage=?, probability=?, expected_close=?,
+            source=?, notes=?, lost_reason=?, owner_id=?, custom=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`).run(...f, ownerId, customValues(db, 'opportunities', p.custom, o.custom), o.id);
+          if (items) saveItems(o.id, items);
+        })();
         log(ctx.user.id, 'update', 'opportunity', o.id);
         return { id: o.id };
       }
-      const r = db.prepare(`INSERT INTO opportunities (title, company_id, contact_id, amount, stage, probability, expected_close,
-        source, notes, lost_reason, owner_id, custom) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(...f, ownerId, customValues(db, 'opportunities', p.custom ?? {}));
+      const r = db.transaction(() => {
+        const res = db.prepare(`INSERT INTO opportunities (title, company_id, contact_id, amount, stage, probability, expected_close,
+          source, notes, lost_reason, owner_id, custom) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(...f, ownerId, customValues(db, 'opportunities', p.custom ?? {}));
+        if (items) saveItems(Number(res.lastInsertRowid), items);
+        return res;
+      })();
       log(ctx.user.id, 'create', 'opportunity', r.lastInsertRowid);
       return { id: Number(r.lastInsertRowid) };
+    } },
+
+    // Scheda: righe e documenti nati dall'opportunità (solo quelli che l'utente può vedere).
+    'opportunities.get': { perm: 'opportunities.view', fn: (ctx, p) => {
+      const o = visibleOpp(ctx, p.id);
+      const items = db.prepare(`SELECT i.product_id, i.description, i.quantity, i.unit_price, i.discount, i.vat_rate, i.vat_nature, p.code product_code, p.kind product_kind
+        FROM opportunity_items i LEFT JOIN products p ON p.id=i.product_id WHERE i.opportunity_id=? ORDER BY i.position`).all(o.id);
+      const scope = docScope(ctx, db.prepare('SELECT code FROM doc_types').all().map((t) => t.code));
+      const documents = db.prepare(`SELECT id, type, number, date, status, total FROM documents WHERE opportunity_id=? AND ${scope.sql} ORDER BY id`).all(o.id, ...scope.args);
+      return { ...o, items, documents };
     } },
 
     'opportunities.setStage': { perm: 'opportunities.edit', fn: (ctx, p) => {
