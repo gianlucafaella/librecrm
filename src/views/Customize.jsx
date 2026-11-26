@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { call, getConfig } from '../api';
-import { Badge, Field, Modal, PageHead, Table, confirmDialog, run, useForm } from '../ui';
+import { Badge, Field, Modal, PageHead, Table, confirmDialog, run, useForm, useLoad } from '../ui';
 
 const MODELS = { quote: 'Preventivo', order: 'Ordine', invoice: 'Fattura' };
 const ENTITIES = { companies: 'Aziende', contacts: 'Contatti', opportunities: 'Opportunità', documents: 'Documenti' };
@@ -95,8 +95,21 @@ function FieldForm({ field, onClose, onSaved }) {
   );
 }
 
+function WarehouseForm({ item, onClose, onSaved }) {
+  const [v, bind] = useForm({ active: true, ...item, active: item.active !== 0 });
+  const save = () => run(() => call('warehouses.save', v), 'Magazzino salvato').then((ok) => ok && onSaved());
+  return (
+    <Modal title={v.id ? 'Modifica magazzino' : 'Nuovo magazzino'} onClose={onClose} width={420}
+      footer={<><span className="spacer" /><button className="btn ghost" onClick={onClose}>Annulla</button><button className="btn primary" onClick={save}>Salva</button></>}>
+      <Field label="Nome del magazzino"><input {...bind('name')} autoFocus placeholder="Es. Furgone, Sede di Roma" /></Field>
+      {v.id !== 1 && <label className="field check"><input type="checkbox" {...bind('active', 'checkbox')} checked={!!v.active} /><span>Attivo</span></label>}
+    </Modal>
+  );
+}
+
 export default function Customize({ onChanged }) {
   const cfg = getConfig();
+  const [whs, reloadWhs] = useLoad('warehouses.list');
   const [edit, setEdit] = useState(null); // { kind: 'section'|'type'|'field', item }
   const done = () => { setEdit(null); onChanged(); };
   const section = (id) => cfg.sections.find((s) => s.id === id)?.name || '';
@@ -134,6 +147,13 @@ export default function Customize({ onChanged }) {
           { key: 'required', label: 'Obbligatorio', render: (r) => (r.required ? 'Sì' : '') },
         ]} />
 
+      <div className="section-head"><h2>Magazzini</h2><button className="btn" onClick={() => setEdit({ kind: 'warehouse', item: {} })}>+ Nuovo magazzino</button></div>
+      <Table rows={whs} onRow={(r) => setEdit({ kind: 'warehouse', item: r })} empty="Nessun magazzino."
+        columns={[
+          { key: 'name', label: 'Magazzino', render: (r) => <><b>{r.name}</b> {r.id === 1 && <Badge>principale</Badge>} {!r.active && <Badge>disattivato</Badge>}</> },
+        ]} />
+
+      {edit?.kind === 'warehouse' && <WarehouseForm item={edit.item} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reloadWhs(); }} />}
       {edit?.kind === 'section' && <SectionForm section={edit.item} onClose={() => setEdit(null)} onSaved={done} />}
       {edit?.kind === 'type' && <DocTypeForm type={edit.item} onClose={() => setEdit(null)} onSaved={done} />}
       {edit?.kind === 'field' && <FieldForm field={edit.item} onClose={() => setEdit(null)} onSaved={done} />}

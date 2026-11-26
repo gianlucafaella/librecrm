@@ -4,9 +4,9 @@ import { call } from './net';
 import { THEMES, getTheme, setTheme } from '../../src/theme';
 import { Badge, CustomFields, CustomValues, Empty, Field, Search, Segmented, Sheet, matches, run, useForm, useLoad } from './ui';
 
-const Header = ({ title, sub, children }) => <header className="page-head"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children}</header>;
+export const Header = ({ title, sub, children }) => <header className="page-head"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children}</header>;
 const Fab = ({ onClick }) => <button className="fab" onClick={onClick} aria-label="Nuovo">+</button>;
-const Loading = ({ data }) => (data ? null : <Empty>Caricamento…</Empty>);
+export const Loading = ({ data }) => (data ? null : <Empty>Caricamento…</Empty>);
 const mapsUrl = (c) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([c.address, c.zip, c.city, c.province].filter(Boolean).join(' '));
 
 // ---------------- Home ----------------

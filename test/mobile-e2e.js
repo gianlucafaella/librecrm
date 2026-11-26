@@ -33,17 +33,22 @@ api.call('auth.enroll2fa', { code: totp.codeAt(secret, totp.currentStep()) });
 // Fase 2: causale personalizzata e campo personalizzato, visibili sul telefono
 const of = api.call('doctypes.save', { name: 'Ordine conto lavoro', plural: 'Ordini conto lavoro', model: 'order', prefix: 'OCL', direction: 'purchase', section_id: 1, direct: true }).data.code;
 // Fase 3: articolo di magazzino, consultabile dal telefono
-api.call('products.save', { code: 'VITE-10', name: 'Vite inox', price: 0.5 });
+const vite = api.call('products.save', { code: 'VITE-10', name: 'Vite inox', price: 0.5, barcode: '8001234567890' }).data.id;
+// Blocco C: secondo magazzino e ordine confermato da prelevare con il terminale
+const furgone = api.call('warehouses.save', { name: 'Furgone' }).data.id;
 const gara = api.call('fields.save', { entity: 'opportunities', label: 'Gara pubblica', kind: 'bool' }).data.id;
 const meta = api.call('users.meta').data;
 const perms = structuredClone(meta.defaults);
 perms.mobile.invoice = { view: false }; // niente fatture sul telefono
 perms.mobile.companies.create = false;
 perms.mobile[of] = { view: true };
+perms.mobile.terminal = { view: true, create: true }; // Magazzino rapido
 api.call('users.save', { username: 'mario', full_name: 'Mario Bianchi', password: 'Mario2026', role: 'sales', permissions: perms });
 const az = api.call('companies.save', { name: 'Rossi Srl', city: 'Milano' }).data;
 // Fase 4: ticket assegnato al tecnico Mario
 const marioId = api.call('users.list').data.find((u) => u.username === 'mario').id;
+const preventivo = api.call('documents.save', { type: 'quote', company_id: az.id, date: '2026-03-01', items: [{ description: 'Vite', quantity: 2, unit_price: 1, vat_rate: 22, product_id: vite }] }).data.id;
+const ordine = api.call('documents.convert', { id: preventivo }).data.id;
 const tk = api.call('tickets.save', { company_id: az.id, subject: 'Caldaia in blocco', priority: 'urgent', owner_id: marioId }).data.id;
 const net = createNetServer({ api, db, tls: ensureTls(db), extraHosts: () => ['127.0.0.2', '127.0.0.1'] });
 
@@ -138,6 +143,34 @@ app.whenReady().then(async () => {
     const fromTech = api.call('tickets.get', { id: tk }).data;
     check(fromTech.interventions.length === 1 && fromTech.interventions[0].hours === 1.5 && fromTech.status === 'in_progress', 'Intervento registrato dal telefono');
     await t(`document.querySelector('.sheet .back, .sheet button')?.click()`); await sleep(300);
+
+    // Blocco C: Magazzino rapido. Il lettore laser scrive il codice e preme Invio: lo simuliamo così.
+    const scan = (code) => t(`const i = document.querySelector('.scan-bar input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '${code}');
+      i.dispatchEvent(new Event('input', { bubbles: true })); i.form.requestSubmit(); true`);
+    await t(`__click('Magazzino')`); await sleep(700);
+    await scan('8001234567890'); await sleep(700);
+    check((await text()).includes('Vite inox'), 'Terminale: articolo trovato dal codice a barre');
+    await t(`__set('Quantità','10')`); await t(`__click('Conferma carico')`); await sleep(800);
+    check((await text()).includes('carico di 10 registrato'), 'Terminale: carico registrato');
+    await t(`__click('Trasf.')`); await sleep(300);
+    await t(`__set('A magazzino','${furgone}')`); await scan('VITE-10'); await sleep(700);
+    await t(`__set('Quantità','4')`); await t(`__click('Conferma trasf.')`); await sleep(800);
+    await t(`__click('Invent.')`); await sleep(300);
+    await t(`__set('Magazzino','${furgone}')`); await scan('8001234567890'); await sleep(700);
+    await t(`__set('Quantità contata','3')`); await t(`__click('Conferma invent.')`); await sleep(800);
+    check((await text()).includes('rettifica -1'), 'Terminale: inventario con rettifica');
+    const by = Object.fromEntries(api.call('products.get', { id: vite }).data.stockBy.map((w) => [w.name, w.stock]));
+    check(by['Magazzino principale'] === 6 && by.Furgone === 3, 'Terminale: giacenze per magazzino corrette (6 + 3)');
+    await shot('15-mobile-magazzino');
+    await t(`__click('Prelievo')`); await sleep(700);
+    await t(`[...document.querySelectorAll('.row')].find((r) => r.textContent.includes('Rossi Srl')).click()`); await sleep(800);
+    await scan('8001234567890'); await sleep(200);
+    check(await t(`return document.querySelector('.btn.primary.block').disabled`), 'Prelievo: incompleto con 1 pezzo su 2');
+    await scan('8001234567890'); await sleep(200);
+    await scan('000111'); await sleep(200);
+    check((await text()).includes('non è in questo ordine'), 'Prelievo: codice estraneo segnalato');
+    await t(`__click('Prelievo completato')`); await sleep(1000);
+    check(api.call('documents.get', { id: ordine }).data.status === 'processing', 'Prelievo: ordine passato a "In lavorazione"');
 
     // Admin dal telefono: 2FA
     await t(`__click('Altro')`); await sleep(500);

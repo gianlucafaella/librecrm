@@ -311,6 +311,20 @@ const MIGRATIONS = [
   );
   CREATE INDEX idx_opp_items ON opportunity_items(opportunity_id);
   `,
+  // 2.1 blocco C: più magazzini (giacenza per magazzino) e terminale di magazzino sul telefono.
+  // warehouse_id senza REFERENCES: SQLite non consente chiavi esterne con default non nullo in ADD COLUMN (controllo nel codice).
+  `
+  CREATE TABLE warehouses (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    active INTEGER NOT NULL DEFAULT 1,
+    position INTEGER NOT NULL DEFAULT 0
+  );
+  INSERT INTO warehouses (id, name, position) VALUES (1, 'Magazzino principale', 1);
+  ALTER TABLE stock_moves ADD COLUMN warehouse_id INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE documents ADD COLUMN warehouse_id INTEGER;
+  CREATE INDEX idx_moves_warehouse ON stock_moves(product_id, warehouse_id);
+  `,
 ];
 
 // key: Buffer di 32 byte (database cifrato SQLCipher, AES-256) oppure null (solo test in memoria).

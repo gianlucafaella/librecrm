@@ -4,6 +4,7 @@ import { can, getConfig, parsePairLink, setConfig, setPerms } from '../../src/ap
 import { call, forget, getPairing, hasToken, login, logout, pair } from './net';
 import { Field, Toasts, handleError } from './ui';
 import { Clients, Documents, Home, More, Opportunities, Tickets } from './screens';
+import { Terminal } from './terminal';
 
 // [id, etichetta, icona, visibile?]
 const TABS = [
@@ -12,6 +13,7 @@ const TABS = [
   ['clients', 'Clienti', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8', () => can('companies') || can('contacts')],
   ['docs', 'Documenti', 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5', () => getConfig().docTypes.some((t) => can(t.code))],
   ['tickets', 'Assistenza', 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z', () => can('tickets')],
+  ['stock', 'Magazzino', 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8', () => can('terminal')],
   ['more', 'Altro', 'M5 12h.01M12 12h.01M19 12h.01', () => true],
 ];
 
@@ -164,6 +166,7 @@ export default function App() {
           {tab === 'clients' && <Clients {...props} />}
           {tab === 'docs' && <Documents {...props} />}
           {tab === 'tickets' && <Tickets {...props} />}
+          {tab === 'stock' && <Terminal {...props} />}
           {tab === 'more' && <More {...props} server={server} onForget={async () => { await logout(); unpair(); }} onLogout={async () => { await logout(); setPerms(null); setUser(null); }} />}
         </main>
         <nav className="tabs">

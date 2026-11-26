@@ -20,6 +20,7 @@ function DocumentEditor({ type, id, onClose, onChanged, openDoc }) {
   const [doc, setDoc] = useState(null);
   const [v, setV] = useState(null);
   const [companies] = useLoad('companies.list');
+  const [whs] = useLoad('warehouses.list');
   const [ship, setShip] = useState(null);
   const [products, setProducts] = useState([]);
   useEffect(() => { if (can('products')) call('products.list').then(setProducts).catch(toastError); }, []);
@@ -113,6 +114,9 @@ function DocumentEditor({ type, id, onClose, onChanged, openDoc }) {
         <Field label="Data *"><input type="date" value={v.date || ''} onChange={set('date')} disabled={ro || !!id} /></Field>
         <Field label={DUE_LABEL[t.model]}><input type="date" value={v.due_date || ''} onChange={set('due_date')} disabled={ro} /></Field>
         <Field label="Condizioni di pagamento" wide><input value={v.payment_terms || ''} onChange={set('payment_terms')} disabled={ro} placeholder="Es. Bonifico 30 gg data fattura" /></Field>
+        {(whs || []).filter((w) => w.active).length > 1 && (
+          <Field label="Magazzino"><select value={v.warehouse_id || 1} onChange={set('warehouse_id')} disabled={ro}>
+            {whs.filter((w) => w.active || w.id === v.warehouse_id).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>)}
       </div>
       <CustomFields entity="documents" docType={t.code} value={v.custom} disabled={ro} onChange={(c) => setV({ ...v, custom: c })} />
       <ItemsTable items={v.items} onChange={(items) => setV({ ...v, items })} products={products} ro={ro} purchase={t.direction === 'purchase'} />

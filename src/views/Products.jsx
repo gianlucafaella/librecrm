@@ -11,7 +11,12 @@ const qty = (n) => Number(n || 0).toLocaleString('it-IT', { maximumFractionDigit
 function ProductForm({ product, onClose, onSaved, go }) {
   const [v, bind, setV] = useForm({ kind: 'stock', unit: 'pz', vat_rate: 22, price: 0, cost: 0, min_stock: 0, active: true, ...product, active: product.active !== 0 });
   const [detail, setDetail] = useState(null);
-  const [adj, bindAdj, setAdj] = useForm({ quantity: '', reason: '' });
+  const [adj, bindAdj, setAdj] = useForm({ quantity: '', reason: '', warehouse_id: 1 });
+  const [tr, bindTr, setTr] = useForm({ quantity: '', from_id: 1, to_id: '' });
+  const [whs] = useLoad('warehouses.list');
+  const active = (whs || []).filter((w) => w.active);
+  const multi = active.length > 1;
+  const whSelect = (b) => <select {...b}>{active.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>;
   const load = () => product.id && call('products.get', { id: product.id }).then(setDetail).catch(toastError);
   useEffect(() => { load(); }, []); // eslint-disable-line
   const canEdit = can('products', v.id ? 'edit' : 'create');
@@ -21,7 +26,8 @@ function ProductForm({ product, onClose, onSaved, go }) {
   const remove = async () => {
     if (await confirmDialog(`Eliminare l'articolo "${v.code}"?`)) run(() => call('products.delete', { id: v.id }), 'Articolo eliminato').then((ok) => ok && onSaved());
   };
-  const adjust = () => run(() => call('stock.adjust', { product_id: v.id, ...adj }), 'Movimento registrato').then((ok) => { if (ok) { setAdj({ quantity: '', reason: '' }); load(); } });
+  const adjust = () => run(() => call('stock.adjust', { product_id: v.id, ...adj }), 'Movimento registrato').then((ok) => { if (ok) { setAdj((a) => ({ ...a, quantity: '', reason: '' })); load(); } });
+  const transfer = () => run(() => call('stock.transfer', { product_id: v.id, ...tr }), 'Trasferimento registrato').then((ok) => { if (ok) { setTr((t) => ({ ...t, quantity: '' })); load(); } });
 
   return (
     <Modal title={v.id ? `${KINDS[product.kind]} ${product.code}` : 'Nuovo articolo o servizio'} onClose={onClose} width={820}
@@ -43,11 +49,21 @@ function ProductForm({ product, onClose, onSaved, go }) {
       </div>
       {detail && detail.kind === 'stock' && <>
         <div className="section-head"><h2>Giacenza: <span className={detail.stock < detail.min_stock ? 'stock-low' : ''}>{qty(detail.stock)} {detail.unit}</span></h2></div>
+        {multi && <div className="stock-chips">{detail.stockBy.map((w) => <Badge key={w.warehouse_id} color={w.stock < 0 ? 'red' : 'gray'}>{w.name}: {qty(w.stock)}</Badge>)}</div>}
         {can('products', 'edit') && (
           <div className="row adjust">
+            {multi && <Field label="Magazzino">{whSelect(bindAdj('warehouse_id'))}</Field>}
             <Field label="Rettifica (+ carico, − scarico)"><input type="number" step="any" {...bindAdj('quantity')} placeholder="Es. -2" /></Field>
             <Field label="Motivo"><input {...bindAdj('reason')} placeholder="Es. Inventario, merce danneggiata" /></Field>
             <button className="btn" onClick={adjust} disabled={!adj.quantity || !adj.reason}>Registra movimento</button>
+          </div>
+        )}
+        {can('products', 'edit') && multi && (
+          <div className="row adjust">
+            <Field label="Trasferisci quantità"><input type="number" min="0" step="any" {...bindTr('quantity')} /></Field>
+            <Field label="Da">{whSelect(bindTr('from_id'))}</Field>
+            <Field label="A"><select {...bindTr('to_id')}><option value="">—</option>{active.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
+            <button className="btn" onClick={transfer} disabled={!tr.quantity || !tr.to_id}>Trasferisci</button>
           </div>
         )}
         <Table rows={detail.moves} empty="Nessun movimento."
@@ -55,6 +71,7 @@ function ProductForm({ product, onClose, onSaved, go }) {
           columns={[
             { key: 'date', label: 'Data', render: (m) => fmtDate(m.date) },
             { key: 'reason', label: 'Causale', render: (m) => m.reason },
+            ...(multi ? [{ key: 'warehouse_name', label: 'Magazzino' }] : []),
             { key: 'quantity', label: 'Quantità', right: true, render: (m) => <b style={{ color: m.quantity < 0 ? 'var(--danger)' : 'inherit' }}>{m.quantity > 0 ? '+' : ''}{qty(m.quantity)}</b> },
             { key: 'user_name', label: 'Utente' },
           ]} />

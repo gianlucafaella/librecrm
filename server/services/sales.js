@@ -119,8 +119,8 @@ module.exports = function salesServices(db, log) {
     db.prepare('DELETE FROM stock_moves WHERE document_id=?').run(docId);
     if (t.stock_effect === 'none' || ['cancelled', 'rejected'].includes(d.status)) return;
     const sign = t.stock_effect === 'load' ? 1 : -1;
-    const ins = db.prepare('INSERT INTO stock_moves (product_id, quantity, document_id, date, reason, user_id) VALUES (?,?,?,?,?,?)');
-    for (const i of getItems.all(docId)) if (i.product_kind === 'stock') ins.run(i.product_id, sign * i.quantity, docId, d.date, `${t.name} ${d.number}`, d.owner_id);
+    const ins = db.prepare('INSERT INTO stock_moves (product_id, quantity, document_id, date, reason, user_id, warehouse_id) VALUES (?,?,?,?,?,?,?)');
+    for (const i of getItems.all(docId)) if (i.product_kind === 'stock') ins.run(i.product_id, sign * i.quantity, docId, d.date, `${t.name} ${d.number}`, d.owner_id, d.warehouse_id || 1);
   }
 
   // Crea un documento (con numerazione progressiva per tipo e anno) dentro una transazione.
@@ -129,9 +129,9 @@ module.exports = function salesServices(db, log) {
     const year = Number(d.date.slice(0, 4));
     const seq = nextSeq('documents', year, d.type);
     const r = db.prepare(`INSERT INTO documents (type, number, year, seq, company_id, opportunity_id, parent_id, owner_id, status,
-      date, due_date, payment_terms, notes, custom) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      date, due_date, payment_terms, notes, custom, warehouse_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
       d.type, formatNumber(t.prefix, year, seq), year, seq, d.company_id, d.opportunity_id || null, d.parent_id || null,
-      d.owner_id, INITIAL[t.model], d.date, d.due_date || null, d.payment_terms || null, d.notes || null, d.custom || null);
+      d.owner_id, INITIAL[t.model], d.date, d.due_date || null, d.payment_terms || null, d.notes || null, d.custom || null, d.warehouse_id || null);
     const id = Number(r.lastInsertRowid);
     writeItems(id, items);
     log(ctx.user.id, 'create', d.type, id);
@@ -169,8 +169,10 @@ module.exports = function salesServices(db, log) {
         due_date: v.date(p.due_date, 'Scadenza'),
         payment_terms: v.text(p.payment_terms, 'Pagamento', { max: 200 }),
         notes: v.text(p.notes, 'Note', { max: 5000 }),
+        warehouse_id: v.id(p.warehouse_id, 'Magazzino', { required: false }),
       };
       if (!db.prepare('SELECT 1 FROM companies WHERE id=?').get(fields.company_id)) v.fail('Cliente non trovato');
+      if (fields.warehouse_id && !db.prepare('SELECT 1 FROM warehouses WHERE id=?').get(fields.warehouse_id)) v.fail('Magazzino non trovato');
       if (p.id) {
         const d = visibleDoc(ctx, p.id);
         ctx.need(d.type, 'edit');
@@ -178,8 +180,8 @@ module.exports = function salesServices(db, log) {
         if (Number(fields.date.slice(0, 4)) !== d.year) v.fail('Non è possibile cambiare l\'anno di un documento già numerato');
         const custom = customValues(db, 'documents', p.custom, d.custom, d.type);
         db.transaction(() => {
-          db.prepare('UPDATE documents SET company_id=?, date=?, due_date=?, payment_terms=?, notes=?, custom=? WHERE id=?').run(
-            fields.company_id, fields.date, fields.due_date, fields.payment_terms, fields.notes, custom, d.id);
+          db.prepare('UPDATE documents SET company_id=?, date=?, due_date=?, payment_terms=?, notes=?, custom=?, warehouse_id=? WHERE id=?').run(
+            fields.company_id, fields.date, fields.due_date, fields.payment_terms, fields.notes, custom, fields.warehouse_id, d.id);
           writeItems(d.id, items);
         })();
         log(ctx.user.id, 'update', d.type, d.id);
@@ -236,7 +238,7 @@ module.exports = function salesServices(db, log) {
       const id = db.transaction(() => {
         const newId = createDoc(ctx, {
           type: target.code, company_id: src.company_id, opportunity_id: src.opportunity_id, parent_id: src.id, owner_id: src.owner_id,
-          date, due_date: target.model === 'invoice' ? addDays(date, 30) : null, payment_terms: src.payment_terms, notes: src.notes, custom: carryCustom(db, src.custom, target.code),
+          date, due_date: target.model === 'invoice' ? addDays(date, 30) : null, payment_terms: src.payment_terms, notes: src.notes, custom: carryCustom(db, src.custom, target.code), warehouse_id: src.warehouse_id,
         }, getItems.all(src.id));
         if (srcType.model === 'quote') {
           db.prepare("UPDATE documents SET status='accepted', updated_at=CURRENT_TIMESTAMP WHERE id=?").run(src.id);
