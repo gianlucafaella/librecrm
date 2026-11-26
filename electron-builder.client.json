@@ -1,0 +1,41 @@
+{
+  "appId": "eu.librecrm.client",
+  "productName": "LibreCRM",
+  "npmRebuild": false,
+  "extraMetadata": {
+    "main": "electron/client.js",
+    "name": "librecrm-client",
+    "productName": "LibreCRM"
+  },
+  "files": [
+    "electron/client.js",
+    "electron/window.js",
+    "electron/pinned.js",
+    "electron/pdf.js",
+    "electron/preload.js",
+    "electron/icon.png",
+    "dist/**",
+    "package.json",
+    "!node_modules/**/*"
+  ],
+  "extraFiles": [
+    "LICENSE",
+    "NOTICE",
+    "THIRD-PARTY-LICENSES.txt"
+  ],
+  "directories": {
+    "output": "release"
+  },
+  "win": {
+    "target": "nsis",
+    "artifactName": "LibreCRM-Client-Setup-${version}.${ext}"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": true,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "LibreCRM"
+  }
+}

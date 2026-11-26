@@ -1,0 +1,53 @@
+# LibreCRM Server su Linux. Prima di avviare: copia .env.example in .env e compila LIBRECRM_HOSTS.
+#   mkdir -p data secrets && sudo chown 1000:1000 data secrets
+#   docker compose up -d --build
+# Headscale (VPN self-hosted, facoltativo): docker compose --profile headscale up -d
+# Guida completa: docs/DOCKER.md
+name: librecrm
+
+services:
+  librecrm:
+    build: .
+    image: librecrm-server:2.0.0
+    restart: unless-stopped
+    environment:
+      LIBRECRM_HOSTS: ${LIBRECRM_HOSTS:?Imposta LIBRECRM_HOSTS nel file .env}
+      LIBRECRM_PORT: ${LIBRECRM_PORT:-8787}
+    ports:
+      # Accesso di client e telefoni (HTTPS con pinning). Su un VPS imposta LIBRECRM_BIND all'IP Tailscale.
+      - "${LIBRECRM_BIND:-0.0.0.0}:${LIBRECRM_PORT:-8787}:${LIBRECRM_PORT:-8787}"
+      # Console amministratore: solo da questa macchina (o tunnel SSH). Non cambiare 127.0.0.1.
+      - "127.0.0.1:${LIBRECRM_CONSOLE_PORT:-8788}:8788"
+    volumes:
+      - ./data:/data        # database cifrato, backup, configurazione
+      - ./secrets:/secrets  # chiave del database: tienila separata dai backup dei dati
+
+  headscale:
+    image: docker.io/headscale/headscale:0.29.8
+    profiles: [headscale]
+    restart: unless-stopped
+    command: serve
+    read_only: true
+    tmpfs:
+      - /var/run/headscale
+    volumes:
+      - ./docker/headscale:/etc/headscale:ro
+      - ./headscale-data:/var/lib/headscale
+
+  caddy:
+    image: docker.io/library/caddy:2
+    profiles: [headscale]
+    restart: unless-stopped
+    environment:
+      HEADSCALE_DOMAIN: ${HEADSCALE_DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

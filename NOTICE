@@ -1,0 +1,22 @@
+LibreCRM
+Copyright (c) 2026 LibreCRM contributors
+Distribuito con licenza MIT (vedi LICENSE).
+
+Questo software include componenti di terze parti, ciascuno con la propria licenza.
+Il testo completo delle licenze è in THIRD-PARTY-LICENSES.txt (rigenerabile con `node scripts/notice.js`).
+
+Componenti principali:
+- Electron (MIT), con Chromium e Node.js (licenze in LICENSES.chromium.html dell'installazione)
+- React, React DOM (MIT)
+- better-sqlite3-multiple-ciphers (MIT), con SQLite3 Multiple Ciphers (MIT) e SQLite (pubblico dominio)
+- qrcode (MIT) e sue dipendenze (MIT, ISC)
+- jsQR (Apache-2.0)
+- Capacitor (MIT) e librerie AndroidX (Apache-2.0) nell'app Android
+
+Componenti usati dal docker-compose ma non inclusi in questo repository né nelle immagini di LibreCRM
+(scaricati da Docker Hub al momento dell'avvio):
+- Headscale (BSD-3-Clause), https://github.com/juanfont/headscale
+- Caddy (Apache-2.0), https://github.com/caddyserver/caddy
+
+Tailscale è un servizio e un'applicazione di terze parti: LibreCRM non ne include il codice.
+"Tailscale" è un marchio dei rispettivi proprietari.

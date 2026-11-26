@@ -1,0 +1,44 @@
+# Configurazione minima di Headscale 0.29 per LibreCRM. Modifica server_url e base_domain.
+# Riferimento completo: https://github.com/juanfont/headscale/blob/v0.29.8/config-example.yaml
+server_url: https://vpn.example.com          # = https:// + HEADSCALE_DOMAIN del file .env
+listen_addr: 0.0.0.0:8080
+metrics_listen_addr: 127.0.0.1:9090
+grpc_listen_addr: 127.0.0.1:50443
+grpc_allow_insecure: false
+
+noise:
+  private_key_path: /var/lib/headscale/noise_private.key
+
+prefixes:
+  v4: 100.64.0.0/10
+  v6: fd7a:115c:a1e0::/48
+  allocation: sequential
+
+# Relay DERP pubblici di Tailscale (usati solo se due dispositivi non si collegano direttamente; il traffico resta cifrato).
+derp:
+  server:
+    enabled: false
+  urls:
+    - https://controlplane.tailscale.com/derpmap/default
+  auto_update_enabled: true
+  update_frequency: 3h
+
+database:
+  type: sqlite
+  sqlite:
+    path: /var/lib/headscale/db.sqlite
+
+dns:
+  magic_dns: true
+  base_domain: ufficio.internal                # deve essere diverso dal dominio di server_url
+  nameservers:
+    global:
+      - 1.1.1.1
+      - 9.9.9.9
+
+unix_socket: /var/run/headscale/headscale.sock
+unix_socket_permission: "0770"
+
+policy:
+  mode: file
+  path: ""

@@ -1,0 +1,22 @@
+node_modules/
+dist/
+dist-mobile/
+release/
+test/screenshots/
+*.log
+# Chiave di firma Android: MAI nel repository
+android-signing/
+*.jks
+*.keystore
+keystore.properties
+# Dati e chiavi locali
+*.db
+*.db-wal
+*.db-shm
+librecrm.key
+crm.zip
+# Docker (server Linux): dati, chiave e configurazione locale
+.env
+data/
+secrets/
+headscale-data/

@@ -1,0 +1,72 @@
+'use strict';
+const { AppError } = require('../validate');
+const perms = require('../permissions');
+
+// Unico punto d'ingresso per tutte le chiamate (finestra del server, client Windows, app Android).
+// Gestisce sessione, controllo permessi e traduzione degli errori.
+//
+// Ogni metodo dichiara chi può chiamarlo (default: negato):
+//   public: true          anche senza login
+//   self: true            qualsiasi utente autenticato
+//   perm: 'modulo.azione' permesso dell'utente sul canale della sessione
+//   perm: 'dynamic'       il metodo controlla da sé con ctx.need() (es. documenti, il cui modulo dipende dal tipo)
+//   admin: true           amministratore, solo dalla finestra del server (canale 'server')
+function createApi(db, { onError = () => {} } = {}) {
+  const logStmt = db.prepare('INSERT INTO audit_log (user_id, action, entity, entity_id) VALUES (?,?,?,?)');
+  const log = (userId, action, entity, entityId) => logStmt.run(userId ?? null, action, entity ?? null, entityId == null ? null : Number(entityId));
+
+  // Permette a un servizio di riusare un altro metodo con lo stesso contesto (e gli stessi controlli).
+  const internal = (name, ctx, p) => methods[name].fn(ctx, p);
+  const methods = {
+    ...require('./auth')(db, log),
+    ...require('./crm')(db, log),
+    ...require('./sales')(db, log),
+    ...require('./config')(db, log),
+    ...require('./erp')(db, log, internal),
+    ...require('./aftersales')(db, log),
+  };
+  for (const [name, m] of Object.entries(methods)) {
+    if (!m.public && !m.self && !m.admin && !m.perm) throw new Error(`Metodo senza permesso dichiarato: ${name}`);
+  }
+
+  // Sessione: { userId, channel, pending }. La finestra del server usa desktopSession; ogni dispositivo ne ha una sua.
+  const desktopSession = { userId: null, channel: 'server' };
+  const loadUser = db.prepare('SELECT * FROM users WHERE id=?');
+
+  function call(name, payload, session = desktopSession) {
+    try {
+      const m = Object.prototype.hasOwnProperty.call(methods, name) ? methods[name] : null;
+      if (!m) throw new AppError('Operazione non disponibile');
+      const channel = session.channel || 'server';
+      // L'utente viene riletto ad ogni chiamata: ruoli, permessi e disattivazioni hanno effetto immediato.
+      let user = session.userId ? loadUser.get(session.userId) : null;
+      if (user && !user.active) { session.userId = null; user = null; }
+      if (!m.public && !user) throw new AppError('Sessione scaduta: effettua di nuovo l\'accesso');
+      if (m.admin && (user.role !== 'admin' || channel !== 'server')) {
+        throw new AppError(channel === 'server' ? 'Operazione riservata agli amministratori' : 'Area di configurazione disponibile solo sul server');
+      }
+      const modules = perms.loadModules(db);
+      const eff = perms.effective(user, channel, modules);
+      const can = (mod, act) => !!(eff && eff[mod] && eff[mod][act]);
+      const need = (mod, act) => { if (!can(mod, act)) throw new AppError('Non hai i permessi per questa operazione'); };
+      if (m.perm && m.perm !== 'dynamic') need(...m.perm.split('.'));
+      const ctx = {
+        user, channel, session, can, need, modules,
+        all: (mod) => can(mod, 'all'),
+        setUser: (u) => { session.userId = u ? u.id : null; session.pending = null; },
+      };
+      const p = payload && typeof payload === 'object' ? payload : {};
+      return { ok: true, data: m.fn(ctx, p) };
+    } catch (e) {
+      if (e instanceof AppError) return { ok: false, error: e.message };
+      if (e && e.code === 'SQLITE_CONSTRAINT_FOREIGNKEY') return { ok: false, error: 'Riferimento non valido o record collegato ad altri dati' };
+      if (e && e.code === 'SQLITE_BUSY') return { ok: false, error: 'Database occupato, riprova tra un istante' };
+      onError(name, e);
+      return { ok: false, error: 'Errore imprevisto. Dettagli salvati nel file di log.' };
+    }
+  }
+
+  return { call, currentUserId: () => desktopSession.userId, desktopSession };
+}
+
+module.exports = { createApi };

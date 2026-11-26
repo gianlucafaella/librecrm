@@ -1,0 +1,4 @@
+# HTTPS automatico (Let's Encrypt) davanti a Headscale. Richiede HEADSCALE_DOMAIN nel file .env.
+{$HEADSCALE_DOMAIN} {
+	reverse_proxy headscale:8080
+}

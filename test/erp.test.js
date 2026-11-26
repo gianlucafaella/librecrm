@@ -1,0 +1,213 @@
+'use strict';
+// Fase 3 (ERP): magazzino, effetti delle causali, fornitori, scadenzario e IVA, export FatturaPA.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { openDatabase } = require('../server/db');
+const { createApi } = require('../server/services');
+const totp = require('../server/totp');
+
+const ok = (r) => { assert.equal(r.ok, true, r.error); return r.data; };
+const ko = (r, re) => { assert.equal(r.ok, false); if (re) assert.match(r.error, re); return r.error; };
+
+function seed() {
+  const db = openDatabase(':memory:');
+  const errors = [];
+  const mk = () => createApi(db, { onError: (n, e) => errors.push([n, e]) });
+  const admin = mk();
+  const en = ok(admin.call('auth.setup', { username: 'admin', full_name: 'Anna', password: 'Password1' }));
+  ok(admin.call('auth.enroll2fa', { code: totp.codeAt(en.secret.replace(/\s/g, ''), totp.currentStep()) }));
+  ok(admin.call('users.save', { username: 'mario', full_name: 'Mario', password: 'Mario2026', role: 'sales' }));
+  const mario = mk(); ok(mario.call('auth.login', { username: 'mario', password: 'Mario2026' }));
+  const cliente = ok(admin.call('companies.save', { name: 'Rossi & Figli Srl', vat_number: '01234567890', address: 'Via Roma 1', zip: '20100', city: 'Milano', province: 'mi', sdi_code: 'abc1234' })).id;
+  const fornitore = ok(admin.call('companies.save', { name: 'Ferramenta Spa', kind: 'supplier' })).id;
+  const vite = ok(admin.call('products.save', { code: 'V-10', name: 'Vite 10mm', unit: 'pz', price: 0.5, vat_rate: 22, min_stock: 100 })).id;
+  return { db, errors, admin, mario, cliente, fornitore, vite };
+}
+const stock = (api, id) => ok(api.call('products.get', { id })).stock;
+
+test('migrazione 4: causali di acquisto, effetti della fattura, nuove colonne', () => {
+  const { admin, db } = seed();
+  const cfg = ok(admin.call('config.get'));
+  const inv = cfg.docTypes.find((t) => t.code === 'invoice');
+  assert.equal(inv.stock_effect, 'unload');
+  assert.equal(inv.accounting, true);
+  assert.equal(inv.fpa_type, 'TD01');
+  const pi = cfg.docTypes.find((t) => t.code === 'pur_invoice');
+  assert.deepEqual([pi.direction, pi.stock_effect, pi.model], ['purchase', 'load', 'invoice']);
+  assert.ok(cfg.sections.some((s) => s.name === 'Acquisti'));
+  assert.ok(db.pragma('user_version', { simple: true }) >= 4);
+  assert.deepEqual(db.pragma('foreign_key_check'), []);
+});
+
+test('aziende: tipo, codice destinatario e PEC validati', () => {
+  const { admin, cliente } = seed();
+  const c = ok(admin.call('companies.list')).find((x) => x.id === cliente);
+  assert.equal(c.sdi_code, 'ABC1234');
+  assert.equal(c.kind, 'customer');
+  ko(admin.call('companies.save', { name: 'X', sdi_code: '12' }), /Codice destinatario/);
+  ko(admin.call('companies.save', { name: 'X', kind: 'altro' }), /Tipo/);
+  ko(admin.call('companies.save', { name: 'X', pec: 'non-una-pec' }), /PEC/);
+});
+
+test('magazzino: carico da fattura fornitore, scarico da fattura, annullamento, rettifiche', () => {
+  const { admin, cliente, fornitore, vite, errors } = seed();
+  ko(admin.call('products.save', { code: 'v-10', name: 'Doppione' }), /già usato/);
+  const riga = (q) => [{ description: 'Vite 10mm', quantity: q, unit_price: 0.3, vat_rate: 22, product_id: vite }];
+
+  // Carico: fattura fornitore (creazione diretta, causale con effetto "carico")
+  const ff = ok(admin.call('documents.save', { type: 'pur_invoice', company_id: fornitore, date: '2026-02-01', items: riga(1000) })).id;
+  assert.equal(stock(admin, vite), 1000);
+  assert.equal(ok(admin.call('documents.get', { id: ff })).number, 'FF-2026/0001');
+
+  // Ordine cliente → fattura: l'ordine non muove, la fattura scarica
+  const q = ok(admin.call('documents.save', { type: 'quote', company_id: cliente, date: '2026-02-02', items: riga(300) })).id;
+  const o = ok(admin.call('documents.convert', { id: q })).id;
+  assert.equal(stock(admin, vite), 1000, 'preventivo e ordine non muovono il magazzino');
+  const ft = ok(admin.call('documents.convert', { id: o })).id;
+  assert.equal(stock(admin, vite), 700);
+  assert.equal(ok(admin.call('documents.get', { id: ft })).items[0].product_code, 'V-10', 'articolo copiato nella conversione');
+
+  // Modifica della fattura: movimenti rigenerati, non duplicati
+  ok(admin.call('documents.save', { ...ok(admin.call('documents.get', { id: ft })), custom: undefined, items: riga(250) }));
+  assert.equal(stock(admin, vite), 750);
+  // Annullata: il movimento sparisce
+  ok(admin.call('documents.setStatus', { id: ft, status: 'cancelled' }));
+  assert.equal(stock(admin, vite), 1000);
+
+  // Rettifica manuale e storico
+  ko(admin.call('stock.adjust', { product_id: vite, quantity: 0, reason: 'x' }), /diverso da zero/);
+  ko(admin.call('stock.adjust', { product_id: vite, quantity: -5 }), /obbligatorio/);
+  ok(admin.call('stock.adjust', { product_id: vite, quantity: -5, reason: 'Inventario' }));
+  const p = ok(admin.call('products.get', { id: vite }));
+  assert.equal(p.stock, 995);
+  assert.deepEqual(p.moves.map((m) => m.quantity).sort((a, b) => a - b), [-5, 1000]);
+
+  // Eliminazione: solo articoli mai movimentati
+  ko(admin.call('products.delete', { id: vite }), /disattivalo/);
+  const nuovo = ok(admin.call('products.save', { code: 'TMP', name: 'Temporaneo' })).id;
+  ok(admin.call('products.delete', { id: nuovo }));
+  ko(admin.call('documents.save', { type: 'quote', company_id: cliente, date: '2026-02-02', items: [{ ...riga(1)[0], product_id: nuovo }] }), /Articolo non trovato/);
+  assert.deepEqual(errors, []);
+});
+
+test('causali: effetti validati e movimenti rigenerati quando cambia l\'effetto', () => {
+  const { admin, cliente, vite } = seed();
+  const ft = ok(admin.call('documents.save', { type: 'quote', company_id: cliente, date: '2026-03-01', items: [{ description: 'V', quantity: 10, unit_price: 1, vat_rate: 22, product_id: vite }] })).id;
+  const inv = ok(admin.call('documents.convert', { id: ok(admin.call('documents.convert', { id: ft })).id })).id;
+  assert.ok(inv);
+  assert.equal(stock(admin, vite), -10, 'giacenza negativa ammessa');
+  const t = ok(admin.call('config.get')).docTypes.find((x) => x.code === 'invoice');
+  ok(admin.call('doctypes.save', { ...t, stock_effect: 'none' }));
+  assert.equal(stock(admin, vite), 0);
+  ok(admin.call('doctypes.save', { ...t, stock_effect: 'unload' }));
+  assert.equal(stock(admin, vite), -10);
+  const q = ok(admin.call('config.get')).docTypes.find((x) => x.code === 'quote');
+  ko(admin.call('doctypes.save', { ...q, stock_effect: 'load' }), /non muovono il magazzino/);
+  ko(admin.call('doctypes.save', { ...t, code: 'pur_invoice', name: 'FF', plural: 'FF', prefix: 'FF', direction: 'purchase', fpa_type: 'TD01' }), /solo per le fatture di vendita/);
+  ko(admin.call('doctypes.save', { ...t, fpa_type: 'TD99' }), /Tipo FatturaPA/);
+});
+
+test('permessi: magazzino in sola lettura e niente contabilità per il commerciale', () => {
+  const { mario, vite } = seed();
+  assert.equal(ok(mario.call('products.list')).length, 1);
+  ko(mario.call('products.save', { code: 'X', name: 'X' }), /permessi/);
+  ko(mario.call('stock.adjust', { product_id: vite, quantity: 1, reason: 'x' }), /permessi/);
+  ko(mario.call('accounting.dues'), /permessi/);
+  ko(mario.call('accounting.vat', { from: '2026-01-01', to: '2026-12-31' }), /permessi/);
+});
+
+test('contabilità: scadenzario, pagamenti, note di credito, riepilogo IVA', () => {
+  const { admin, cliente, fornitore } = seed();
+  const item = (price) => [{ description: 'Servizio', quantity: 1, unit_price: price, vat_rate: 22 }];
+  const o = ok(admin.call('documents.convert', { id: ok(admin.call('documents.save', { type: 'quote', company_id: cliente, date: '2026-04-01', items: item(1000) })).id })).id;
+  const ft = ok(admin.call('documents.convert', { id: o })).id;
+  ok(admin.call('documents.save', { ...ok(admin.call('documents.get', { id: ft })), custom: undefined, date: '2026-04-10' }));
+  const ff = ok(admin.call('documents.save', { type: 'pur_invoice', company_id: fornitore, date: '2026-04-15', due_date: '2026-05-15', items: item(200) })).id;
+  // Nota di credito (TD04) creata dall'admin: importi negativi nello scadenzario e nell'IVA
+  const t = ok(admin.call('config.get')).docTypes.find((x) => x.code === 'invoice');
+  const nc = ok(admin.call('doctypes.save', { name: 'Nota di credito', plural: 'Note di credito', model: 'invoice', prefix: 'NC', section_id: 1, direct: true, accounting: true, fpa_type: 'TD04' })).code;
+  ok(admin.call('doctypes.save', { ...t, converts_to: [nc] }));
+  ok(admin.call('documents.save', { type: nc, company_id: cliente, date: '2026-04-20', items: item(100) }));
+
+  const dues = ok(admin.call('accounting.dues'));
+  assert.equal(dues.length, 3);
+  assert.deepEqual(dues.map((d) => d.total).sort((a, b) => a - b), [-122, 244, 1220]);
+  const vat = ok(admin.call('accounting.vat', { from: '2026-04-01', to: '2026-04-30' }));
+  assert.equal(vat.sale.vat_total, 198);
+  assert.equal(vat.purchase.vat_total, 44);
+  assert.equal(vat.balance, 154);
+  ko(admin.call('accounting.vat', { from: '2026-05-01', to: '2026-04-01' }), /Periodo/);
+
+  ok(admin.call('accounting.setPaid', { id: ff, paid_date: '2026-05-10', payment_method: 'Bonifico' }));
+  let d = ok(admin.call('documents.get', { id: ff }));
+  assert.deepEqual([d.status, d.paid_date, d.payment_method], ['paid', '2026-05-10', 'Bonifico']);
+  ok(admin.call('accounting.setPaid', { id: ff, paid: false }));
+  d = ok(admin.call('documents.get', { id: ff }));
+  assert.deepEqual([d.status, d.paid_date], ['issued', null]);
+  ko(admin.call('accounting.setPaid', { id: o }), /non trovato/, 'gli ordini non sono nello scadenzario');
+  // Pagata dal cambio di stato: data odierna
+  ok(admin.call('documents.setStatus', { id: ft, status: 'paid' }));
+  assert.equal(ok(admin.call('documents.get', { id: ft })).paid_date, new Date().toLocaleDateString('sv-SE'));
+  // Annullata: esce dallo scadenzario
+  ok(admin.call('documents.setStatus', { id: ff, status: 'cancelled' }));
+  assert.equal(ok(admin.call('accounting.dues')).length, 2);
+});
+
+// Controllo strutturale dell'XML: tag bilanciati e ordine degli elementi principali.
+function balanced(xml) {
+  const stack = [];
+  for (const m of xml.replace(/<\?xml[^>]*\?>/, '').matchAll(/<(\/?)([\w:]+)[^>]*?(\/?)>/g)) {
+    if (m[3]) continue;
+    if (m[1]) { if (stack.pop() !== m[2]) return false; } else stack.push(m[2]);
+  }
+  return stack.length === 0;
+}
+
+test('FatturaPA: controlli sui dati e XML FPR12', () => {
+  const { admin, mario, cliente, fornitore, vite } = seed();
+  const items = [
+    { description: 'Vite 10mm <inox> & "speciale"', quantity: 100, unit_price: 0.5, discount: 10, vat_rate: 22, product_id: vite },
+    { description: 'Trasporto esente', quantity: 1, unit_price: 20, vat_rate: 0 },
+  ];
+  const q = ok(admin.call('documents.save', { type: 'quote', company_id: cliente, date: '2026-05-01', items })).id;
+  const o = ok(admin.call('documents.convert', { id: q })).id;
+  ko(admin.call('documents.fatturapa', { id: o }), /non prevede/);
+  const ft = ok(admin.call('documents.convert', { id: o })).id;
+
+  ko(admin.call('documents.fatturapa', { id: ft }), /partita IVA della tua azienda/);
+  ok(admin.call('settings.save', { company_name: 'LibreCRM Demo Srl', company_vat: 'IT 09876543210', company_address: 'Via Verdi 2', company_zip: '10100', company_city: 'Torino', company_province: 'TO', company_iban: 'IT60 X054 2811 1010 0000 0123 456', default_vat: 22, quote_validity_days: 30 }));
+  ko(admin.call('documents.fatturapa', { id: ft }), /Riga 2: con IVA 0% indica la natura/);
+  const doc = { ...ok(admin.call('documents.get', { id: ft })), custom: undefined };
+  ko(admin.call('documents.save', { ...doc, items: [items[0], { ...items[1], vat_nature: 'N9' }] }), /natura IVA/);
+  ok(admin.call('documents.save', { ...doc, items: [items[0], { ...items[1], vat_nature: 'N3.1' }] }));
+  ko(admin.call('settings.save', { company_regime: 'RF99', default_vat: 22, quote_validity_days: 30 }), /Regime/);
+
+  const { filename, xml } = ok(admin.call('documents.fatturapa', { id: ft }));
+  assert.match(filename, /^IT09876543210_[0-9A-Z]{5}\.xml$/);
+  assert.ok(balanced(xml), 'tag bilanciati');
+  assert.match(xml, /versione="FPR12"/);
+  assert.match(xml, /<CodiceDestinatario>ABC1234<\/CodiceDestinatario>/);
+  assert.match(xml, /<TipoDocumento>TD01<\/TipoDocumento>/);
+  assert.match(xml, /<Descrizione>Vite 10mm &lt;inox&gt; &amp; &quot;speciale&quot;<\/Descrizione>/);
+  assert.match(xml, /<CodiceValore>V-10<\/CodiceValore>/);
+  assert.match(xml, /<Percentuale>10.00<\/Percentuale><\/ScontoMaggiorazione><PrezzoTotale>45.00<\/PrezzoTotale><AliquotaIVA>22.00<\/AliquotaIVA>/);
+  assert.match(xml, /<AliquotaIVA>0.00<\/AliquotaIVA><Natura>N3.1<\/Natura>/);
+  assert.match(xml, /<ImponibileImporto>45.00<\/ImponibileImporto><Imposta>9.90<\/Imposta><EsigibilitaIVA>I<\/EsigibilitaIVA>/);
+  assert.match(xml, /<ImportoTotaleDocumento>74.90<\/ImportoTotaleDocumento>/);
+  assert.match(xml, /<Provincia>MI<\/Provincia>/);
+  assert.match(xml, /<IBAN>IT60X0542811101000000123456<\/IBAN>/);
+  // Ordine degli elementi richiesto dallo schema
+  const order = ['DatiTrasmissione', 'CedentePrestatore', 'CessionarioCommittente', 'DatiGenerali', 'DatiBeniServizi', 'DatiPagamento'];
+  assert.deepEqual(order.map((t) => xml.indexOf('<' + t + '>')).every((x, i, a) => x > 0 && (i === 0 || x > a[i - 1])), true);
+
+  // Cliente estero: codice destinatario XXXXXXX, nazione ISO obbligatoria
+  ok(admin.call('companies.save', { ...ok(admin.call('companies.list')).find((c) => c.id === cliente), custom: undefined, country: 'Germania' }));
+  ko(admin.call('documents.fatturapa', { id: ft }), /codice ISO/);
+  ok(admin.call('companies.save', { ...ok(admin.call('companies.list')).find((c) => c.id === cliente), custom: undefined, country: 'DE', vat_number: 'DE123456789', province: '' }));
+  assert.match(ok(admin.call('documents.fatturapa', { id: ft })).xml, /<CodiceDestinatario>XXXXXXX<\/CodiceDestinatario>.*<IdPaese>DE<\/IdPaese><IdCodice>123456789<\/IdCodice>/s);
+
+  // Fatture di acquisto: nessun export; Mario vede le fatture ma solo le proprie
+  const ff = ok(admin.call('documents.save', { type: 'pur_invoice', company_id: fornitore, date: '2026-05-01', items: [items[0]] })).id;
+  ko(admin.call('documents.fatturapa', { id: ff }), /non prevede/);
+  ko(mario.call('documents.fatturapa', { id: ft }), /non trovato/);
+});

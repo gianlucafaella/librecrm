@@ -1,0 +1,7 @@
+{
+  "appId": "eu.librecrm.app",
+  "appName": "LibreCRM",
+  "webDir": "dist-mobile",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false }
+}
