@@ -54,7 +54,7 @@ export function Assets() {
         <Search value={q} onChange={setQ} />
         {can('assets', 'create') && <button className="btn primary" onClick={() => setEdit({})}>+ Nuova matricola</button>}
       </PageHead>
-      <Table rows={list} onRow={setEdit} empty="Nessuna matricola registrata."
+      <Table name="assets" title="Matricole" rows={list} onRow={setEdit} empty="Nessuna matricola registrata."
         columns={[
           { key: 'serial', label: 'Matricola', render: (r) => <b>{r.serial}</b> },
           { key: 'description', label: 'Descrizione' },
@@ -95,7 +95,7 @@ export function Contracts() {
         <Search value={q} onChange={setQ} />
         {can('contracts', 'create') && <button className="btn primary" onClick={() => setEdit({})}>+ Nuovo contratto</button>}
       </PageHead>
-      <Table rows={list} onRow={setEdit} empty="Nessun contratto."
+      <Table name="contracts" title="Contratti" rows={list} onRow={setEdit} empty="Nessun contratto."
         columns={[
           { key: 'name', label: 'Contratto', render: (r) => <b>{r.name}</b> },
           { key: 'company_name', label: 'Cliente' },

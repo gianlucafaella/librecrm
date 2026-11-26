@@ -75,7 +75,7 @@ export default function Accounting({ go }) {
         </select>
       </PageHead>
       <div className="stack">
-        <Table rows={list} onRow={(r) => go(r.type, r.id)} empty="Nessuna scadenza."
+        <Table name="dues" title="Scadenzario" rows={list} onRow={(r) => go(r.type, r.id)} empty="Nessuna scadenza."
           columns={[
             { key: 'due_date', label: 'Scadenza', render: (r) => fmtDate(r.due_date || r.date) },
             { key: 'number', label: 'Documento', render: (r) => <><b>{r.number}</b> <span className="muted">{r.type_name}</span></> },

@@ -1,7 +1,9 @@
 // Permessi effettivi dell'utente collegato (da auth.status). Il server li verifica comunque a ogni chiamata:
 // qui servono solo a nascondere ciò che l'utente non può usare.
 let PERMS = null;
-export const setPerms = (p) => { PERMS = p; };
+let ADMIN_AREA = false;
+export const setPerms = (p, adminArea = false) => { PERMS = p; ADMIN_AREA = !!adminArea; };
+export const adminArea = () => ADMIN_AREA;
 export const can = (mod, act = 'view') => !!(PERMS && PERMS[mod] && PERMS[mod][act]);
 
 // Ponte verso il processo principale: ogni errore del backend diventa un'eccezione con messaggio leggibile.
@@ -41,8 +43,8 @@ export const STAGES = [
 export const stageOf = (id) => STAGES.find((s) => s.id === id) || STAGES[0];
 
 // Configurazione definita dall'amministratore (config.get): sezioni, causali documento, campi personalizzati.
-let CONFIG = { sections: [], docTypes: [], fields: [] };
-export const setConfig = (c) => { CONFIG = c || { sections: [], docTypes: [], fields: [] }; };
+let CONFIG = { sections: [], docTypes: [], fields: [], views: {} };
+export const setConfig = (c) => { CONFIG = c || { sections: [], docTypes: [], fields: [], views: {} }; };
 export const getConfig = () => CONFIG;
 export const docType = (code) => CONFIG.docTypes.find((t) => t.code === code) || { code, name: code, plural: code, model: 'quote', converts_to: [] };
 export const fieldsFor = (entity, docType = null) => CONFIG.fields.filter((f) => f.entity === entity && (!f.doc_type || f.doc_type === docType));

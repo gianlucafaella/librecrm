@@ -153,7 +153,7 @@ export default function Documents({ type, go, openId }) {
         {t.direct && can(type, 'create') && <button className="btn primary" onClick={() => setOpen({ id: null })}>+ Nuovo</button>}
       </PageHead>
       {!t.direct && <p className="hint">{t.plural}: si creano da un altro documento con il pulsante “Crea {t.name.toLowerCase()}”.</p>}
-      <Table rows={list} onRow={(r) => setOpen({ id: r.id })} empty={`Nessun documento "${t.name}".`}
+      <Table name={`documents.${t.code}`} title={t.plural} rows={list} onRow={(r) => setOpen({ id: r.id })} empty={`Nessun documento "${t.name}".`}
         columns={[
           { key: 'number', label: 'Numero', render: (r) => <b>{r.number}</b> },
           { key: 'date', label: 'Data', render: (r) => fmtDate(r.date) },

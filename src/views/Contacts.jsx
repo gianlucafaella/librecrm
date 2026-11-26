@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ImportButton } from '../Importer';
 import { call, can, parseCustom } from '../api';
 import { CustomFields, Field, Modal, PageHead, Search, Table, confirmDialog, matches, run, useForm, useLoad } from '../ui';
 
@@ -44,9 +45,10 @@ export default function Contacts() {
     <>
       <PageHead title="Contatti" subtitle="Le persone con cui lavori">
         <Search value={q} onChange={setQ} />
+        <ImportButton entity="contacts" onDone={reload} />
         {can('contacts', 'create') && <button className="btn primary" onClick={() => setEdit({})}>+ Nuovo contatto</button>}
       </PageHead>
-      <Table rows={rows && rows.filter((r) => matches(r, q))} onRow={setEdit} empty="Nessun contatto registrato."
+      <Table name="contacts" title="Contatti" rows={rows && rows.filter((r) => matches(r, q))} onRow={setEdit} empty="Nessun contatto registrato."
         columns={[
           { key: 'name', label: 'Nome', render: (r) => <b>{r.first_name} {r.last_name}</b> },
           { key: 'company_name', label: 'Azienda' },

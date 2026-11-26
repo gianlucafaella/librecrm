@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { call, can, eur, fmtDate } from '../api';
 import { Badge, Field, Modal, PageHead, Search, Table, confirmDialog, matches, run, toastError, useForm, useLoad } from '../ui';
+import { ImportButton } from '../Importer';
 
 const KINDS = { stock: 'Articolo di magazzino', sale: 'Articolo di vendita', service: 'Servizio' };
 const KIND_SHORT = { stock: 'Magazzino', sale: 'Vendita', service: 'Servizio' };
@@ -76,9 +77,10 @@ export default function Products({ go }) {
         <Search value={q} onChange={setQ} />
         <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Tipo" style={{ width: "auto" }}><option value="">Tutti i tipi</option>{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         <label className="check"><input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} /> Sotto scorta</label>
+        <ImportButton entity="products" onDone={reload} />
         {can('products', 'create') && <button className="btn primary" onClick={() => setEdit({})}>+ Nuovo</button>}
       </PageHead>
-      <Table rows={list} onRow={setEdit} empty="Nessun articolo o servizio."
+      <Table name="products" title="Articoli" rows={list} onRow={setEdit} empty="Nessun articolo o servizio."
         columns={[
           { key: 'code', label: 'Codice', render: (r) => <b>{r.code}</b> },
           { key: 'name', label: 'Descrizione', render: (r) => <>{r.name} {!r.active && <Badge>disattivato</Badge>}</> },

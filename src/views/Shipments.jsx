@@ -44,7 +44,7 @@ export default function Shipments({ go }) {
         <Search value={q} onChange={setQ} />
       </PageHead>
       <p className="hint">Le spedizioni si creano dall'ordine (pulsante “Nuova spedizione”).</p>
-      <Table rows={rows && rows.filter((r) => matches(r, q))} onRow={setEdit} empty="Nessuna spedizione."
+      <Table name="shipments" title="Spedizioni" rows={rows && rows.filter((r) => matches(r, q))} onRow={setEdit} empty="Nessuna spedizione."
         columns={[
           { key: 'number', label: 'DDT', render: (r) => <b>{r.number}</b> },
           { key: 'order_number', label: 'Ordine', render: (r) => <a className="link" onClick={(e) => { e.stopPropagation(); go('order', r.order_id); }}>{r.order_number}</a> },

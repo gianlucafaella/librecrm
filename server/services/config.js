@@ -52,6 +52,7 @@ module.exports = function configServices(db, log) {
       sections: db.prepare('SELECT * FROM sections ORDER BY position, id').all(),
       docTypes: db.prepare('SELECT * FROM doc_types ORDER BY position, plural').all().map(docType),
       fields: db.prepare('SELECT * FROM custom_fields ORDER BY position, id').all().map((f) => ({ ...f, options: parseList(f.options), required: !!f.required })),
+      views: (() => { try { return JSON.parse(db.prepare("SELECT value FROM settings WHERE key='views'").get()?.value) || {}; } catch { return {}; } })(),
     }) },
 
     'sections.save': { admin: true, fn: (ctx, p) => {

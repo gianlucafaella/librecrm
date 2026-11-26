@@ -157,7 +157,7 @@ export default function Tickets() {
         </select>
         {can('tickets', 'create') && <button className="btn primary" onClick={() => setOpen({ id: null })}>+ Nuovo ticket</button>}
       </PageHead>
-      <Table rows={list} onRow={(r) => setOpen({ id: r.id })} empty="Nessun ticket."
+      <Table name="tickets" title="Ticket" rows={list} onRow={(r) => setOpen({ id: r.id })} empty="Nessun ticket."
         columns={[
           { key: 'number', label: 'Numero', render: (r) => <b>{r.number}</b> },
           { key: 'created_at', label: 'Aperto il', render: (r) => fmtDate(r.created_at) },

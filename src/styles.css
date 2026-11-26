@@ -183,3 +183,10 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .theme-pick { display: flex; gap: 6px; }
 .theme-pick button { flex: 1; }
 .theme-pick button.on { border-color: var(--primary); color: var(--primary-text); background: var(--primary-soft); }
+
+/* Tabelle: export Excel, vista dell'amministratore, import */
+.table-tools { display: flex; justify-content: flex-end; gap: 6px; margin: -6px 0 8px; }
+.view-cols { display: flex; flex-direction: column; gap: 4px; margin: 10px 0 16px; max-height: 340px; overflow: auto; }
+.view-col { display: flex; align-items: center; gap: 6px; } .view-col .field { flex: 1; margin: 0; }
+.import-map { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 12px 0; }
+.import-errors { max-height: 220px; overflow: auto; font-size: 13px; color: var(--danger-text); background: var(--danger-soft); border-radius: 10px; padding: 10px 14px; }

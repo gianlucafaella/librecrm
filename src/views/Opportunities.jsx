@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { STAGES, call, can, docType, eur, fmtDate, getConfig, parseCustom, stageOf, totals } from '../api';
 import { Badge, CustomFields, Field, Modal, PageHead, Search, Table, confirmDialog, matches, run, toastError, useForm, useLoad } from '../ui';
+import { ImportButton } from '../Importer';
 import ItemsTable from './Items';
 
 export function OpportunityForm({ opp, user, onClose, onSaved, go }) {
@@ -106,9 +107,10 @@ export default function Opportunities({ user, go, openId }) {
           <option value="">Tutte le fasi</option>
           {STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
         </select>
+        <ImportButton entity="opportunities" onDone={reload} />
         {can('opportunities', 'create') && <button className="btn primary" onClick={() => setEdit({})}>+ Nuova opportunità</button>}
       </PageHead>
-      <Table rows={list} onRow={setEdit} empty="Nessuna opportunità. Creane una con “+ Nuova opportunità”."
+      <Table name="opportunities" title="Opportunità" rows={list} onRow={setEdit} empty="Nessuna opportunità. Creane una con “+ Nuova opportunità”."
         columns={[
           { key: 'title', label: 'Titolo', render: (r) => <b>{r.title}</b> },
           { key: 'company_name', label: 'Azienda' },

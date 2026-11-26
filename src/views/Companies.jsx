@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ImportButton } from '../Importer';
 import { COMPANY_KINDS, call, can, parseCustom } from '../api';
 import { CustomFields, Field, Modal, PageHead, Search, Table, confirmDialog, matches, run, useForm, useLoad } from '../ui';
 
@@ -53,9 +54,10 @@ export default function Companies({ user }) {
         <select className="filter" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Tipo di azienda">
           <option value="">Clienti e fornitori</option><option value="customer">Clienti</option><option value="supplier">Fornitori</option>
         </select>
+        <ImportButton entity="companies" onDone={reload} />
         {can('companies', 'create') && <button className="btn primary" onClick={() => setEdit({})}>+ Nuova azienda</button>}
       </PageHead>
-      <Table rows={rows && rows.filter((r) => matches(r, q) && (!kind || r.kind === kind || r.kind === 'both'))} onRow={setEdit} empty="Nessuna azienda registrata."
+      <Table name="companies" title="Aziende" rows={rows && rows.filter((r) => matches(r, q) && (!kind || r.kind === kind || r.kind === 'both'))} onRow={setEdit} empty="Nessuna azienda registrata."
         columns={[
           { key: 'name', label: 'Ragione sociale', render: (r) => <b>{r.name}</b> },
           { key: 'kind', label: 'Tipo', render: (r) => COMPANY_KINDS[r.kind] },

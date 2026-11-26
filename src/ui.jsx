@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { call, fieldsFor } from './api';
+import { adminArea, call, fieldsFor, getConfig, setConfig } from './api';
+import { downloadXlsx } from './xlsx';
 
 // ---------- Notifiche e conferme globali (piccolo store senza librerie) ----------
 let state = { toasts: [], confirm: null };
@@ -110,20 +111,89 @@ export const Search = ({ value, onChange }) => (
 // Filtro testuale generico su tutti i campi stringa di una riga.
 export const matches = (row, q) => !q || Object.values(row).some((v) => typeof v === 'string' && v.toLowerCase().includes(q.toLowerCase()));
 
-export function Table({ columns, rows, onRow, empty = 'Nessun elemento' }) {
-  if (!rows) return <div className="card empty">Caricamento…</div>;
-  if (!rows.length) return <div className="card empty">{empty}</div>;
+// Testo semplice di una cella resa in JSX (per export e ordinamento).
+const plain = (n) => (n == null || typeof n === 'boolean' ? '' : Array.isArray(n) ? n.map(plain).join('')
+  : typeof n === 'object' ? plain(n.props?.children) : String(n));
+const cellText = (c, r) => (c.render ? plain(c.render(r)) : r[c.key] ?? '');
+// Valore per l'export: i numeri restano numeri (Excel li somma), il resto come appare a video.
+const cellExport = (c, r) => (typeof r[c.key] === 'number' ? r[c.key] : cellText(c, r));
+
+// name = identificativo della tabella: abilita l'export Excel e la vista scelta dall'amministratore (colonne, ordine, ordinamento).
+export function Table({ name, title, columns: all, rows, onRow, empty = 'Nessun elemento' }) {
+  const [editView, setEditView] = useState(false);
+  const [, refresh] = useState(0);
+  const view = name ? getConfig().views?.[name] : null;
+  const picked = view ? view.columns.map((k) => all.find((c) => c.key === k)).filter(Boolean) : [];
+  const columns = picked.length ? picked : all;
+  let list = rows;
+  const sortCol = view?.sort && all.find((c) => c.key === view.sort.key);
+  if (rows && sortCol) {
+    const val = (r) => (typeof r[sortCol.key] === 'number' ? r[sortCol.key] : cellText(sortCol, r));
+    const dir = view.sort.dir === 'desc' ? -1 : 1;
+    list = [...rows].sort((a, b) => {
+      const x = val(a), y = val(b);
+      return dir * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'it', { numeric: true }));
+    });
+  }
+  const exportXlsx = () => run(() => downloadXlsx(`${title || name}.xlsx`, columns.map((c) => c.label), list.map((r) => columns.map((c) => cellExport(c, r)))));
+  const tools = name && (
+    <div className="table-tools">
+      {list?.length > 0 && <button className="btn ghost small" onClick={exportXlsx}>Esporta Excel</button>}
+      {adminArea() && <button className="btn ghost small" onClick={() => setEditView(true)} title="Colonne e ordinamento per tutti gli utenti">Colonne</button>}
+      {editView && <ViewEditor name={name} all={all} view={view} onClose={() => setEditView(false)} onSaved={() => { setEditView(false); refresh((n) => n + 1); }} />}
+    </div>
+  );
+  if (!list) return <div className="card empty">Caricamento…</div>;
+  if (!list.length) return <>{tools}<div className="card empty">{empty}</div></>;
   return (
+    <>{tools}
     <div className="card table-wrap">
       <table className="table">
         <thead><tr>{columns.map((c) => <th key={c.key} className={c.right ? 'r' : ''}>{c.label}</th>)}</tr></thead>
-        <tbody>{rows.map((r) => (
+        <tbody>{list.map((r) => (
           <tr key={r.id} onClick={onRow ? () => onRow(r) : undefined} className={onRow ? 'clickable' : ''}>
             {columns.map((c) => <td key={c.key} className={c.right ? 'r' : ''}>{c.render ? c.render(r) : r[c.key]}</td>)}
           </tr>))}
         </tbody>
       </table>
-    </div>
+    </div></>
+  );
+}
+
+// Vista di una tabella, valida per tutti gli utenti (solo amministratore, dalla finestra del server).
+function ViewEditor({ name, all, view, onClose, onSaved }) {
+  const [cols, setCols] = useState(() => {
+    const on = view?.columns?.filter((k) => all.some((c) => c.key === k)) || all.map((c) => c.key);
+    return [...on.map((k) => ({ key: k, on: true })), ...all.filter((c) => !on.includes(c.key)).map((c) => ({ key: c.key, on: false }))];
+  });
+  const [sort, setSort] = useState(view?.sort || { key: '', dir: 'asc' });
+  const label = (k) => all.find((c) => c.key === k)?.label;
+  const move = (i, d) => setCols((a) => { const b = [...a]; [b[i], b[i + d]] = [b[i + d], b[i]]; return b; });
+  const save = (payload) => run(async () => { await call('views.save', { table: name, ...payload }); setConfig({ ...getConfig(), views: (await call('config.get')).views }); }, 'Vista salvata').then((ok) => ok && onSaved());
+  return (
+    <Modal title="Colonne della tabella" onClose={onClose} width={480}
+      footer={<>
+        <button className="btn ghost" onClick={() => save({ reset: true })}>Ripristina</button>
+        <span className="spacer" />
+        <button className="btn ghost" onClick={onClose}>Annulla</button>
+        <button className="btn primary" onClick={() => save({ columns: cols.filter((c) => c.on).map((c) => c.key), sort: sort.key ? sort : null })}>Salva per tutti</button>
+      </>}>
+      <p className="muted">Colonne visibili, ordine e ordinamento predefinito valgono per tutti gli utenti.</p>
+      <div className="view-cols">
+        {cols.map((c, i) => (
+          <div key={c.key} className="view-col">
+            <label className="field check"><input type="checkbox" checked={c.on} onChange={(e) => setCols((a) => a.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))} /><span>{label(c.key)}</span></label>
+            <button className="icon-btn" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Su">↑</button>
+            <button className="icon-btn" disabled={i === cols.length - 1} onClick={() => move(i, 1)} aria-label="Giù">↓</button>
+          </div>))}
+      </div>
+      <div className="form-grid">
+        <Field label="Ordina per"><select value={sort.key} onChange={(e) => setSort((s) => ({ ...s, key: e.target.value }))}>
+          <option value="">Come arrivano dal server</option>{all.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select></Field>
+        <Field label="Verso"><select value={sort.dir} onChange={(e) => setSort((s) => ({ ...s, dir: e.target.value }))}>
+          <option value="asc">Crescente</option><option value="desc">Decrescente</option></select></Field>
+      </div>
+    </Modal>
   );
 }
 

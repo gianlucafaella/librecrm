@@ -63,7 +63,7 @@ export default function App() {
   const go = (view, open = null) => setNav({ view, open });
 
   const refresh = () => call('auth.status').then(async (s) => {
-    setPerms(s.permissions);
+    setPerms(s.permissions, s.adminArea);
     if (s.user) setConfig(await call('config.get'));
     setStatus(s);
   }).catch((e) => { toastError(e); setStatus({ user: null, error: true }); });
