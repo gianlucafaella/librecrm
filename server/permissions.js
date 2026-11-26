@@ -16,7 +16,7 @@ function loadModules(db) {
     { id: 'opportunities', label: 'Opportunità', owned: true },
     ...types.map((t) => ({ id: t.code, label: t.plural, owned: true })),
     { id: 'shipments', label: 'Spedizioni', owned: true },
-    { id: 'products', label: 'Magazzino', owned: false },
+    { id: 'products', label: 'Articoli e servizi', owned: false },
     { id: 'accounting', label: 'Contabilità', owned: false },
     { id: 'tickets', label: 'Ticket e interventi', owned: true },
     { id: 'assets', label: 'Matricole e garanzie', owned: false },
