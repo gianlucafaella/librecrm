@@ -53,6 +53,20 @@ function parseItems(items) {
   }));
 }
 
+// Logo dell'azienda: solo PNG o JPEG (niente SVG, che può contenere script), al massimo 512 KB,
+// salvato come data URL e usato nell'intestazione dei PDF. Si controllano anche i primi byte del file.
+const LOGO_MAX = 512 * 1024;
+function companyLogo(x) {
+  const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(typeof x === 'string' ? x : '');
+  if (!m) v.fail('Logo: usare un\'immagine PNG o JPG');
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length > LOGO_MAX) v.fail('Logo: massimo 512 KB');
+  const png = buf.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  const jpg = buf.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
+  if (!(m[1] === 'png' ? png : jpg)) v.fail('Logo: il file non è un\'immagine valida');
+  return x;
+}
+
 module.exports = function salesServices(db, log) {
   const getDoc = db.prepare('SELECT * FROM documents WHERE id=?');
   const oppItems = db.prepare('SELECT description, quantity, unit_price, discount, vat_rate, product_id, vat_nature FROM opportunity_items WHERE opportunity_id=? ORDER BY position');
@@ -334,6 +348,11 @@ module.exports = function salesServices(db, log) {
         up.run('company_regime', v.oneOf(p.company_regime || 'RF01', 'Regime fiscale', REGIMES));
         up.run('default_vat', String(v.number(p.default_vat, 'IVA predefinita', { required: true, min: 0, max: 100 })));
         up.run('quote_validity_days', String(v.number(p.quote_validity_days, 'Validità preventivo', { required: true, min: 1, max: 365, int: true })));
+        // Logo: non inviato = invariato; vuoto = rimosso.
+        if (p.company_logo !== undefined) {
+          if (p.company_logo) up.run('company_logo', companyLogo(p.company_logo));
+          else db.prepare("DELETE FROM settings WHERE key='company_logo'").run();
+        }
       })();
       log(ctx.user.id, 'update', 'settings', null);
       return true;

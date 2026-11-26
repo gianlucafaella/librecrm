@@ -25,9 +25,9 @@ function documentHtml(doc, s) {
     table{width:100%;border-collapse:collapse;margin-top:12px} th{background:#4f46e5;color:#fff;text-align:left;padding:8px}
     td{padding:8px;border-bottom:1px solid #e2e8f0;vertical-align:top} .r{text-align:right}
     .tot{width:280px;margin-left:auto;margin-top:16px} .tot td{border:none;padding:4px 8px} .grand td{font-size:15px;font-weight:700;border-top:2px solid #1e293b}
-    .notes{margin-top:24px;white-space:pre-wrap}
+    .notes{margin-top:24px;white-space:pre-wrap} .logo{display:block;max-height:64px;max-width:220px;margin-bottom:8px}
   </style></head><body>
-  <div class="head"><div><h1>${esc(s.company_name || 'La mia azienda')}</h1>
+  <div class="head"><div>${/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(s.company_logo || '') ? `<img class="logo" src="${s.company_logo}" alt="">` : ''}<h1>${esc(s.company_name || 'La mia azienda')}</h1>
     <div class="muted">${esc(s.company_address)}<br>${s.company_vat ? 'P.IVA ' + esc(s.company_vat) : ''}<br>${esc(s.company_email)} ${esc(s.company_phone)}</div></div>
     <div style="text-align:right"><h1>${esc(titleOf(doc))}</h1><div style="font-size:14px"><b>N. ${esc(doc.number)}</b></div>
     <div>Data: ${dt(doc.date)}</div>${doc.due_date ? `<div>${dueLabel}: ${dt(doc.due_date)}</div>` : ''}

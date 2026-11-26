@@ -288,3 +288,26 @@ test('2.1 blocco E: righe dell opportunita e documento collegato', () => {
   assert.deepEqual(ok(admin.call('documents.get', { id: q2 })).items.map((i) => [i.description, i.unit_price]), [['Consulenza', 300]]);
   assert.deepEqual(errors, []);
 });
+
+test('2.1 blocco G: logo dell azienda nelle impostazioni e nel PDF', () => {
+  const { admin, mario, errors } = seed();
+  const { documentHtml } = require('../electron/pdf');
+  const base = { default_vat: 22, quote_validity_days: 30 };
+  const png = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16)]).toString('base64');
+  ko(admin.call('settings.save', { ...base, company_logo: 'data:image/svg+xml;base64,PHN2Zz4=' }), /PNG o JPG/);
+  ko(admin.call('settings.save', { ...base, company_logo: 'data:image/png;base64,' + Buffer.from('<script>').toString('base64') }), /non è un'immagine/);
+  ko(admin.call('settings.save', { ...base, company_logo: 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(600 * 1024)]).toString('base64') }), /512 KB/);
+  ko(mario.call('settings.save', { ...base, company_logo: png }));
+  ok(admin.call('settings.save', { ...base, company_name: 'Rossi Srl', company_logo: png }));
+  // Salvataggio senza logo nel payload: resta; con stringa vuota: si toglie
+  ok(admin.call('settings.save', { ...base, company_name: 'Rossi Srl' }));
+  const s = ok(admin.call('settings.get'));
+  assert.equal(s.company_logo, png);
+  const doc = { type: 'quote', number: 'PRV-1', date: '2026-01-01', items: [], company: {} };
+  assert.ok(documentHtml(doc, s).includes(`<img class="logo" src="${png}"`));
+  // Un valore manomesso nel database non finisce nel PDF
+  assert.ok(!documentHtml(doc, { company_logo: 'x" onerror="alert(1)' }).includes('onerror'));
+  ok(admin.call('settings.save', { ...base, company_logo: '' }));
+  assert.equal(ok(admin.call('settings.get')).company_logo, undefined);
+  assert.deepEqual(errors, []);
+});

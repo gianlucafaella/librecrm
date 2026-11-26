@@ -17,8 +17,8 @@ code { background: var(--primary-soft); padding: 1px 6px; border-radius: 6px; fo
 .sidebar { width: 240px; flex: none; display: flex; flex-direction: column; background: linear-gradient(180deg, #0f172a 0%, #1e1b4b 100%); color: #cbd5e1; padding: 18px 12px; }
 .brand { display: flex; align-items: center; gap: 12px; padding: 4px 8px 20px; }
 .brand b { display: block; color: #fff; font-size: 17px; } .brand small { color: #94a3b8; font-size: 12px; }
-.logo { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; font-weight: 800; font-size: 19px; color: #fff; background: linear-gradient(135deg, var(--primary), var(--primary-2)); box-shadow: 0 6px 18px rgba(99,102,241,.45); }
-.logo.big { width: 56px; height: 56px; font-size: 28px; border-radius: 16px; margin: 0 auto 18px; }
+.logo { width: 38px; height: 38px; border-radius: 9px; font-size: 0; color: transparent; background: url(./assets/logo.svg) center/contain no-repeat; box-shadow: 0 6px 18px rgba(220,38,38,.35); flex: none; }
+.logo.big { width: 56px; height: 56px; border-radius: 12px; margin: 0 auto 18px; }
 nav { flex: 1; overflow-y: auto; }
 .nav-group { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #64748b; padding: 16px 12px 6px; }
 .nav-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border: 0; background: none; border-radius: 10px; cursor: pointer; color: #cbd5e1; text-align: left; transition: background .15s, color .15s; }
@@ -177,3 +177,7 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .pairing-qr { display: flex; gap: 18px; align-items: center; margin-bottom: 12px; }
 .pairing-qr img { border-radius: 10px; background: #fff; flex: none; }
 .pairing-qr input.link { font-family: ui-monospace, monospace; font-size: 11px; min-width: 420px; }
+
+.logo-pick { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 6px 0 16px; }
+.logo-pick img { max-height: 64px; max-width: 220px; border: 1px solid var(--line); border-radius: 8px; padding: 6px; background: #fff; }
+.logo-pick .logo-empty { width: 120px; height: 64px; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); font-size: 12px; }

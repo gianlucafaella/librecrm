@@ -16,7 +16,7 @@ a { color: inherit; text-decoration: none; }
   background: radial-gradient(circle at 15% 10%, #4338ca 0%, transparent 50%), radial-gradient(circle at 90% 90%, #7c3aed 0%, transparent 50%), #0f172a; }
 .auth h1 { font-size: 26px; } .auth p { margin: 0 0 8px; color: #cbd5e1; line-height: 1.45; }
 .auth .field span { color: #cbd5e1; } .auth input { background: rgba(255,255,255,.95); color: var(--text); }
-.logo { width: 60px; height: 60px; border-radius: 18px; display: grid; place-items: center; font-size: 30px; font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--primary), var(--primary-2)); box-shadow: 0 10px 30px rgba(99,102,241,.5); margin-bottom: 8px; }
+.logo { width: 60px; height: 60px; border-radius: 13px; font-size: 0; color: transparent; background: url(../../src/assets/logo.svg) center/contain no-repeat; box-shadow: 0 10px 30px rgba(220,38,38,.35); margin-bottom: 8px; }
 .alert { background: #fee2e2; color: #b91c1c; padding: 12px 14px; border-radius: 12px; font-size: 14px; }
 
 /* Struttura */

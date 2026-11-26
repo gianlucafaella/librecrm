@@ -129,6 +129,18 @@ crm/
 - **`documents.get`:** include `opportunity { id, title }`. Il documento mostra il link "← Opportunità" e la scheda dell'opportunità elenca i suoi documenti.
 - **Interfaccia:** le righe sono il componente condiviso `src/views/Items.jsx` (`ItemsTable`), usato da documenti e opportunità. Nell'elenco degli articoli compaiono anche il tipo servizio o articolo di vendita.
 
+## Logo (2.1, blocchi G e H)
+
+- **Logo dell'azienda:**
+  - `settings.save` accetta `company_logo` (data URL PNG o JPEG, al massimo 512 KB). Il server controlla anche i primi byte del file. L'SVG è escluso perché può contenere script.
+  - Se il campo non viene inviato, il logo resta invariato; se è vuoto, viene rimosso.
+  - `electron/pdf.js` lo inserisce nell'intestazione solo se il valore rispetta di nuovo lo stesso formato, così un valore manomesso nel database non finisce nel PDF. La CSP del PDF ammette già `img-src data:`.
+- **Logo di LibreCRM:**
+  - il sorgente è `build/logo.svg`: stile LibreCMS, fondo rosso `#DC2626`, aste bianche e pallino giallo;
+  - `npx electron scripts/icons.js` genera `build/icon.png` (1024 px, da cui electron-builder ricava l'icona dell'installer), `electron/icon.png` e le icone Android di ogni densità (normale, rotonda e primo piano adattivo, con fondo `@color/ic_launcher_background`);
+  - l'interfaccia usa `src/assets/logo.svg` sia come `.logo` sia come favicon;
+  - le immagini social si rigenerano con `social/genera/genera.js`, che usa lo stesso SVG.
+
 ## Postvendita (fase 4)
 
 - **Migrazione 5:** tabelle `service_contracts` (cliente, periodo, ore incluse facoltative, importo), `assets` (matricola univoca, cliente, articolo facoltativo, data di vendita, fine garanzia), `tickets` (numero `TK-anno/0001` o `RMA-anno/0001`, tipo `support` | `rma`, cliente, contatto, matricola, contratto, priorità, stato `open` → `in_progress` → `waiting` → `resolved` → `closed`, assegnatario, articolo e quantità del reso, soluzione, date di rientro e chiusura) e `interventions` (data, ore, lavoro svolto, da fatturare, tecnico). `stock_moves.ticket_id` lega il movimento del reso al ticket.
@@ -197,11 +209,11 @@ Guida per l'utente: [DOCKER.md](DOCKER.md).
 
 `LIBRECRM_DATA_DIR` (cartella dati, salta la domanda del primo avvio), `LIBRECRM_NET_HOST` (indirizzo di ascolto, predefinito `0.0.0.0`; i test usano `127.0.0.1`).
 
-## Test (26/11/2026, 2.1 blocco E)
+## Test (26/11/2026, 2.1 blocchi G e H)
 
 | Comando | Esito | Cosa copre |
 |---|---|---|
-| `npm test` | 38/38 | backend (permessi, 2FA, flusso vendite, input malevoli), database cifrato e chiave, rete HTTPS (pinning, abbinamento monouso e per tipo, canali, revoca), PDF, cartella dati, migrazione 3 con dati esistenti, causali (numerazione, permessi, conversioni, eliminazione), campi personalizzati (validazione, conservazione), migrazione 4, magazzino (carico/scarico dalle causali, modifica, annullamento, rettifiche, rigenerazione al cambio di effetto), permessi magazzino e contabilità, scadenzario, note di credito, riepilogo IVA, XML FatturaPA (controlli, escape, riepiloghi, cliente estero, tag bilanciati e ordine degli elementi), postvendita (matricole e garanzia, contratti e ore consumate, collegamenti coerenti al cliente, visibilità e assegnazione dei ticket, interventi, chiusura e riapertura, reso RMA con rientro unico, permessi predefiniti), rete remota (indirizzi VPN e ordine, link del QR, impronta completa, ripiego solo se la richiesta non è partita), server Linux headless come processo separato (chiave in cartella separata, console: Host/Origin/header, cookie rinnovato, sessione senza login, PDF protetto, limite tentativi, indirizzi da `LIBRECRM_HOSTS`, abbinamento HTTPS di un client, sblocco con chiave di recupero) |
+| `npm test` | 39/39 | backend (permessi, 2FA, flusso vendite, input malevoli), database cifrato e chiave, rete HTTPS (pinning, abbinamento monouso e per tipo, canali, revoca), PDF, cartella dati, migrazione 3 con dati esistenti, causali (numerazione, permessi, conversioni, eliminazione), campi personalizzati (validazione, conservazione), migrazione 4, magazzino (carico/scarico dalle causali, modifica, annullamento, rettifiche, rigenerazione al cambio di effetto), permessi magazzino e contabilità, scadenzario, note di credito, riepilogo IVA, XML FatturaPA (controlli, escape, riepiloghi, cliente estero, tag bilanciati e ordine degli elementi), postvendita (matricole e garanzia, contratti e ore consumate, collegamenti coerenti al cliente, visibilità e assegnazione dei ticket, interventi, chiusura e riapertura, reso RMA con rientro unico, permessi predefiniti), rete remota (indirizzi VPN e ordine, link del QR, impronta completa, ripiego solo se la richiesta non è partita), server Linux headless come processo separato (chiave in cartella separata, console: Host/Origin/header, cookie rinnovato, sessione senza login, PDF protetto, limite tentativi, indirizzi da `LIBRECRM_HOSTS`, abbinamento HTTPS di un client, sblocco con chiave di recupero) |
 | `electron test/e2e.js` | 33/33 | server reale: chiave di recupero, setup con 2FA (QR, codice errato, codici di recupero), flusso vendite completo con PDF, utente con permessi personalizzati, rete e codice di abbinamento con QR e link, login utente senza area di configurazione e senza fatture, admin con 2FA, nuova sezione/causale/campo, campo obbligatorio nel form azienda, ordine con causale personalizzata e numerazione propria, nuovo articolo, fattura fornitore che carica il magazzino, scadenzario con pagamento e riepilogo IVA, matricola e contratto, ticket con garanzia, intervento e chiusura |
 | `electron test/client-e2e.js` | 17/17 | client reale contro server HTTPS: impronta sbagliata, abbinamento, token protetto, login, dati via rete, admin senza configurazione, revoca, abbinamento dal link, server spostato su un altro indirizzo (ripiego e indirizzo ricordato) |
 | `electron test/mobile-e2e.js` | 18/18 | bundle mobile in formato telefono contro server reale: abbinamento (impronta e tipo di codice), permessi Android, causale personalizzata, campo personalizzato compilato dal telefono, creazione dati, magazzino consultabile, ticket assegnato e intervento registrato dal tecnico, admin con 2FA, revoca, abbinamento dal link del QR, ripiego su un altro indirizzo |

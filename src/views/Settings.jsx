@@ -11,12 +11,29 @@ function CompanySettings() {
   }, []); // eslint-disable-line
   if (!v) return null;
   const save = () => run(() => call('settings.save', v), 'Impostazioni salvate');
+  // Logo: letto nel browser come data URL; il server controlla formato e dimensione.
+  const pickLogo = (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    if (!['image/png', 'image/jpeg'].includes(f.type)) return toast('Il logo deve essere PNG o JPG', 'error');
+    if (f.size > 512 * 1024) return toast('Il logo deve pesare al massimo 512 KB', 'error');
+    const r = new FileReader();
+    r.onload = () => setV({ ...v, company_logo: r.result });
+    r.readAsDataURL(f);
+  };
   const backup = () => run(async () => { const f = await system('backup'); toast(`Backup creato: ${f.split(/[\\/]/).pop()}`); });
   return (
     <>
       <div className="card pad">
         <h3>Dati della tua azienda</h3>
         <p className="hint">Compaiono nell'intestazione dei documenti in PDF e nel file XML della fattura elettronica.</p>
+        <div className="logo-pick">
+          {v.company_logo ? <img src={v.company_logo} alt="Logo dell'azienda" /> : <div className="logo-empty">Nessun logo</div>}
+          <label className="btn">Scegli logo…<input type="file" accept="image/png,image/jpeg" onChange={pickLogo} hidden /></label>
+          {v.company_logo && <button className="btn ghost" onClick={() => setV({ ...v, company_logo: '' })}>Rimuovi</button>}
+          <span className="hint">PNG o JPG, massimo 512 KB. Compare in alto a sinistra nei PDF.</span>
+        </div>
         <div className="form-grid">
           <Field label="Ragione sociale"><input {...bind('company_name')} /></Field>
           <Field label="Partita IVA"><input {...bind('company_vat')} /></Field>
