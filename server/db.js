@@ -377,6 +377,22 @@ const MIGRATIONS = [
   );
   ALTER TABLE stock_moves ADD COLUMN receipt_id INTEGER;
   `,
+  // 2.1 blocco J: invio allo SdI tramite intermediario (stato sul documento) e fatture passive ricevute.
+  `
+  ALTER TABLE documents ADD COLUMN sdi_status TEXT;
+  ALTER TABLE documents ADD COLUMN sdi_ref TEXT;
+  ALTER TABLE documents ADD COLUMN sdi_sent_at TEXT;
+  ALTER TABLE documents ADD COLUMN sdi_message TEXT;
+  CREATE TABLE sdi_inbox (
+    id INTEGER PRIMARY KEY,
+    provider TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    filename TEXT, sender_name TEXT, sender_vat TEXT, number TEXT, date TEXT,
+    xml TEXT,
+    received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (provider, ref)
+  );
+  `,
 ];
 
 // key: Buffer di 32 byte (database cifrato SQLCipher, AES-256) oppure null (solo test in memoria).

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DOC_STATUS, call, can, docType, eur, fmtDate, parseCustom, partyLabel, system, todayISO, totals } from '../api';
+import { DOC_STATUS, SDI_STATUS, call, can, docType, eur, fmtDate, parseCustom, partyLabel, system, todayISO, totals } from '../api';
 import { Badge, CustomFields, Field, Modal, PageHead, Search, Table, confirmDialog, matches, run, toast, toastError, useLoad } from '../ui';
 import { ShipmentForm } from './Shipments';
 import ItemsTable from './Items';
@@ -46,6 +46,11 @@ function DocumentEditor({ type, id, onClose, onChanged, openDoc }) {
   const ro = !doc.editable;
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
   const xml = () => run(async () => { const f = await system('xml', { id }); if (f) toast('File XML salvato'); });
+  const sdiSend = async () => {
+    if (!(await confirmDialog(`Inviare la fattura ${doc.number} allo SdI tramite l'intermediario?`, { danger: false, okLabel: 'Invia' }))) return;
+    run(() => call('sdi.send', { id }), "Fattura inviata all'intermediario").then((ok) => ok && load());
+  };
+  const sdiRefresh = () => run(async () => { const r = await call('sdi.refresh', { id }); toast(`Stato SdI: ${SDI_STATUS[r.status][0]}`, r.ok ? 'success' : 'error'); load(); });
   const tot = totals(v.items);
 
   const save = () => run(async () => {
@@ -89,6 +94,10 @@ function DocumentEditor({ type, id, onClose, onChanged, openDoc }) {
         <span className="spacer" />
         {id && <button className="btn" onClick={pdf}>Esporta PDF</button>}
         {id && t.fpa_type && t.direction === 'sale' && doc.status !== 'cancelled' && <button className="btn" onClick={xml}>XML FatturaPA</button>}
+        {id && doc.sdi_status && <Badge color={SDI_STATUS[doc.sdi_status][1]}>SdI: {SDI_STATUS[doc.sdi_status][0]}</Badge>}
+        {id && doc.sdi_ref && <button className="btn ghost" onClick={sdiRefresh}>Aggiorna stato SdI</button>}
+        {id && t.fpa_type && t.direction === 'sale' && doc.status !== 'cancelled' && can(type, 'edit') && (!doc.sdi_ref || ['rejected', 'error'].includes(doc.sdi_status))
+          && <button className="btn" onClick={sdiSend}>Invia allo SdI</button>}
         {id && t.model === 'order' && t.direction !== 'purchase' && doc.status !== 'cancelled' && can('shipments', 'create') && <button className="btn" onClick={() => setShip({ order_id: id, address: shipAddress, status: 'prepared' })}>Nuova spedizione</button>}
         {id && targets.map((c) => <button key={c} className="btn" onClick={() => convert(c)}>Crea {docType(c).name.toLowerCase()}</button>)}
         {!ro && can(type, id ? 'edit' : 'create') && <button className="btn primary" onClick={save}>Salva</button>}

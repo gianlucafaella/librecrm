@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { call, can, eur, fmtDate, todayISO } from '../api';
-import { Badge, Field, Modal, PageHead, Search, Table, matches, run, toastError, useForm, useLoad } from '../ui';
+import { Badge, Field, Modal, PageHead, Search, Table, matches, run, toast, toastError, useForm, useLoad } from '../ui';
 
 // Contabilità di base: scadenzario (incassi e pagamenti) e riepilogo IVA del periodo.
 const FILTERS = { open: 'Da saldare', receivable: 'Da incassare', payable: 'Da pagare', overdue: 'Scadute', paid: 'Saldate', all: 'Tutte' };
@@ -58,6 +58,33 @@ function VatSummary() {
   );
 }
 
+// Fatture passive scaricate dall'intermediario: elenco e XML da aprire o passare al commercialista.
+function Inbox() {
+  const [rows, reload] = useLoad('sdi.inbox');
+  const sync = () => run(async () => { const r = await call('sdi.sync', { days: 60 }); toast(`${r.added} nuove fatture ricevute`); reload(); });
+  const download = (r) => run(async () => {
+    const f = await call('sdi.inboxXml', { id: r.id });
+    if (!f.xml) throw new Error('XML non disponibile');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([f.xml], { type: 'application/xml' }));
+    a.download = f.filename || `fattura-${r.id}.xml`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  return (
+    <>
+      <div className="section-head"><h2>Fatture ricevute (SdI)</h2>{can('accounting', 'edit') && <button className="btn" onClick={sync}>Scarica dall'intermediario</button>}</div>
+      <Table name="sdi.inbox" title="Fatture ricevute" rows={rows} onRow={download} empty="Nessuna fattura ricevuta. Configura l'intermediario nelle Impostazioni."
+        columns={[
+          { key: 'date', label: 'Data', render: (r) => fmtDate(r.date) },
+          { key: 'number', label: 'Numero' },
+          { key: 'sender_name', label: 'Fornitore', render: (r) => <b>{r.sender_name}</b> },
+          { key: 'sender_vat', label: 'P.IVA' },
+          { key: 'filename', label: 'File', render: (r) => <span className="muted">{r.filename}</span> },
+        ]} />
+    </>
+  );
+}
+
 export default function Accounting({ go }) {
   const [rows, reload] = useLoad('accounting.dues');
   const [filter, setFilter] = useState('open');
@@ -90,6 +117,7 @@ export default function Accounting({ go }) {
               : <button className="btn small" onClick={(e) => { e.stopPropagation(); setPay(r); }}>{r.direction === 'sale' ? 'Incassa' : 'Paga'}</button>) },
           ]} />
         <VatSummary />
+        <Inbox />
       </div>
       {pay && <PayForm doc={pay} onClose={() => setPay(null)} onSaved={() => { setPay(null); reload(); }} />}
     </>

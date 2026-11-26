@@ -27,6 +27,7 @@ function createApi(db, { onError = () => {} } = {}) {
     ...require('./io')(db, log, internal),
     ...require('./terminal')(db, log, internal),
     ...require('./pos')(db, log),
+    ...require('./sdi')(db, log, internal),
   };
   for (const [name, m] of Object.entries(methods)) {
     if (!m.public && !m.self && !m.admin && !m.perm) throw new Error(`Metodo senza permesso dichiarato: ${name}`);

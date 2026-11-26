@@ -75,6 +75,10 @@ export const COMPANY_KINDS = { customer: 'Cliente', supplier: 'Fornitore', both:
 export const TICKET_STATUS = { open: ['Aperto', 'blue'], in_progress: ['In lavorazione', 'amber'], waiting: ['In attesa', 'violet'], resolved: ['Risolto', 'green'], closed: ['Chiuso', 'gray'] };
 export const PRIORITY = { low: ['Bassa', 'gray'], normal: ['Normale', 'blue'], high: ['Alta', 'amber'], urgent: ['Urgente', 'red'] };
 
+// Stato della fattura elettronica presso lo SdI (tramite intermediario).
+export const SDI_STATUS = { sent: ['Inviata', 'blue'], delivered: ['Consegnata', 'green'], accepted: ['Accettata', 'green'], expired: ['Decorrenza termini', 'green'],
+  not_delivered: ['Non consegnata (nel cassetto fiscale)', 'amber'], rejected: ['Scartata', 'red'], refused: ['Rifiutata dalla PA', 'red'], error: ['Errore', 'red'] };
+
 export const SHIP_STATUS = { prepared: ['In preparazione', 'gray'], shipped: ['Spedita', 'blue'], delivered: ['Consegnata', 'green'] };
 
 const eurFmt = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always' });

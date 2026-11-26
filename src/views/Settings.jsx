@@ -91,6 +91,34 @@ function ChangePassword() {
   );
 }
 
+// Intermediario per lo SdI: le credenziali restano sul server e non vengono più mostrate.
+function SdiSettings() {
+  const [v, bind, setV] = useForm({ provider: 'manual', env: 'test' });
+  const [configured, setConfigured] = useState(false);
+  useEffect(() => { call('sdi.get').then((c) => { setV({ provider: c.provider, env: c.env, username: c.username }); setConfigured(c.configured); }).catch(() => {}); }, []); // eslint-disable-line
+  const keep = configured ? ' (impostata: lascia vuoto per non cambiarla)' : '';
+  const save = () => run(() => call('sdi.save', v), 'Intermediario salvato').then((ok) => ok && setConfigured(v.provider !== 'manual'));
+  return (
+    <div className="card">
+      <h2>Fatturazione elettronica</h2>
+      <p className="muted">Con un intermediario le fatture partono dal pulsante "Invia allo SdI" del documento; senza, scarichi l'XML e lo carichi tu sul portale dell'Agenzia delle Entrate.</p>
+      <div className="form-grid">
+        <Field label="Intermediario"><select {...bind('provider')}>
+          <option value="manual">Nessuno (invio manuale dell'XML)</option><option value="aruba">Aruba Fatturazione Elettronica</option><option value="openapi">OpenAPI SDI</option></select></Field>
+        {v.provider !== 'manual' && <Field label="Ambiente"><select {...bind('env')}><option value="test">Prova (demo / sandbox)</option><option value="prod">Reale</option></select></Field>}
+        {v.provider === 'aruba' && <>
+          <Field label="Utente API Aruba"><input {...bind('username')} autoComplete="off" /></Field>
+          <Field label={`Password${keep}`}><input type="password" {...bind('password')} autoComplete="new-password" /></Field>
+        </>}
+        {v.provider === 'openapi' && <Field label={`Token OpenAPI (dalla console openapi.com, ambito SDI)${keep}`} wide><input type="password" {...bind('token')} autoComplete="off" /></Field>}
+      </div>
+      {v.provider === 'aruba' && <p className="muted">Aruba diventa il trasmittente: LibreCRM mette il suo codice (01879020517) come IdTrasmittente dell'XML.</p>}
+      {v.provider === 'openapi' && <p className="muted">Prima del primo invio l'azienda va registrata su OpenAPI; per ricevere le fatture passive registra il codice destinatario indicato da OpenAPI sul sito dell'Agenzia delle Entrate.</p>}
+      <div className="right"><button className="btn primary" onClick={save}>Salva</button></div>
+    </div>
+  );
+}
+
 export default function Settings({ adminArea }) {
   return (
     <>
@@ -98,6 +126,7 @@ export default function Settings({ adminArea }) {
       <div className="stack">
         <ChangePassword />
         {adminArea && <CompanySettings />}
+        {adminArea && <SdiSettings />}
       </div>
     </>
   );
