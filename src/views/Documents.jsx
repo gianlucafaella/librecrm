@@ -131,7 +131,7 @@ function DocumentEditor({ type, id, onClose, onChanged, openDoc }) {
               {products.length > 0 && <td className="item-product">
                 <select value={it.product_id ?? ''} onChange={pickProduct(n)} disabled={ro} aria-label="Articolo">
                   <option value="">— libero —</option>
-                  {products.filter((p) => p.active || p.id === it.product_id).map((p) => <option key={p.id} value={p.id}>{p.code}</option>)}
+                  {products.filter((p) => p.active || p.id === it.product_id).map((p) => <option key={p.id} value={p.id}>{p.code}{p.kind === 'service' ? ' (servizio)' : p.kind === 'sale' ? ' (vendita)' : ''}</option>)}
                 </select>
               </td>}
               <td><textarea rows="1" value={it.description} onChange={setItem(n, 'description')} disabled={ro} placeholder="Descrizione prodotto o servizio" /></td>

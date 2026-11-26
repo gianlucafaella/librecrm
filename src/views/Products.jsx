@@ -2,16 +2,19 @@ import { useEffect, useState } from 'react';
 import { call, can, eur, fmtDate } from '../api';
 import { Badge, Field, Modal, PageHead, Search, Table, confirmDialog, matches, run, toastError, useForm, useLoad } from '../ui';
 
+const KINDS = { stock: 'Articolo di magazzino', sale: 'Articolo di vendita', service: 'Servizio' };
+const KIND_SHORT = { stock: 'Magazzino', sale: 'Vendita', service: 'Servizio' };
 const qty = (n) => Number(n || 0).toLocaleString('it-IT', { maximumFractionDigits: 3 });
 
 // Scheda articolo: anagrafica, giacenza, movimenti e rettifica manuale.
 function ProductForm({ product, onClose, onSaved, go }) {
-  const [v, bind, setV] = useForm({ unit: 'pz', vat_rate: 22, price: 0, cost: 0, min_stock: 0, active: true, ...product, active: product.active !== 0 });
+  const [v, bind, setV] = useForm({ kind: 'stock', unit: 'pz', vat_rate: 22, price: 0, cost: 0, min_stock: 0, active: true, ...product, active: product.active !== 0 });
   const [detail, setDetail] = useState(null);
   const [adj, bindAdj, setAdj] = useForm({ quantity: '', reason: '' });
   const load = () => product.id && call('products.get', { id: product.id }).then(setDetail).catch(toastError);
   useEffect(() => { load(); }, []); // eslint-disable-line
   const canEdit = can('products', v.id ? 'edit' : 'create');
+  const isStock = v.kind === 'stock';
 
   const save = () => run(() => call('products.save', v), 'Articolo salvato').then((ok) => ok && onSaved());
   const remove = async () => {
@@ -20,21 +23,24 @@ function ProductForm({ product, onClose, onSaved, go }) {
   const adjust = () => run(() => call('stock.adjust', { product_id: v.id, ...adj }), 'Movimento registrato').then((ok) => { if (ok) { setAdj({ quantity: '', reason: '' }); load(); } });
 
   return (
-    <Modal title={v.id ? `Articolo ${product.code}` : 'Nuovo articolo'} onClose={onClose} width={820}
+    <Modal title={v.id ? `${KINDS[product.kind]} ${product.code}` : 'Nuovo articolo o servizio'} onClose={onClose} width={820}
       footer={<>{v.id && can('products', 'delete') && <button className="btn danger ghost" onClick={remove}>Elimina</button>}<span className="spacer" />
         <button className="btn ghost" onClick={onClose}>Chiudi</button>{canEdit && <button className="btn primary" onClick={save}>Salva</button>}</>}>
       <div className="form-grid four">
+        <Field label="Tipo *"><select {...bind('kind')} disabled={!canEdit}>{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         <Field label="Codice *"><input {...bind('code')} autoFocus={!v.id} disabled={!canEdit} /></Field>
         <Field label="Descrizione *" wide><input {...bind('name')} disabled={!canEdit} /></Field>
-        <Field label="Unità di misura"><input {...bind('unit')} maxLength="10" disabled={!canEdit} /></Field>
+        <Field label="Unità di misura"><input {...bind('unit')} maxLength="10" placeholder={v.kind === 'service' ? 'h' : 'pz'} disabled={!canEdit} /></Field>
+        <Field label="Codice a barre"><input {...bind('barcode')} maxLength="50" disabled={!canEdit} /></Field>
+        <Field label="Categoria"><input {...bind('category')} maxLength="60" disabled={!canEdit} /></Field>
         <Field label="Prezzo di vendita €"><input type="number" min="0" step="0.01" {...bind('price')} disabled={!canEdit} /></Field>
         <Field label="Costo d'acquisto €"><input type="number" min="0" step="0.01" {...bind('cost')} disabled={!canEdit} /></Field>
         <Field label="IVA %"><input type="number" min="0" max="100" {...bind('vat_rate')} disabled={!canEdit} /></Field>
-        <Field label="Scorta minima"><input type="number" min="0" step="any" {...bind('min_stock')} disabled={!canEdit} /></Field>
+        {isStock && <Field label="Scorta minima"><input type="number" min="0" step="any" {...bind('min_stock')} disabled={!canEdit} /></Field>}
         <Field label="Note" wide><input {...bind('notes')} disabled={!canEdit} /></Field>
         <label className="field check"><input type="checkbox" {...bind('active', 'checkbox')} checked={!!v.active} disabled={!canEdit} /><span>Attivo</span></label>
       </div>
-      {detail && <>
+      {detail && detail.kind === 'stock' && <>
         <div className="section-head"><h2>Giacenza: <span className={detail.stock < detail.min_stock ? 'stock-low' : ''}>{qty(detail.stock)} {detail.unit}</span></h2></div>
         {can('products', 'edit') && (
           <div className="row adjust">
@@ -60,24 +66,28 @@ export default function Products({ go }) {
   const [rows, reload] = useLoad('products.list');
   const [q, setQ] = useState('');
   const [low, setLow] = useState(false);
+  const [kind, setKind] = useState('');
   const [edit, setEdit] = useState(null);
-  const list = rows && rows.filter((r) => matches(r, q) && (!low || (r.active && r.stock < r.min_stock)));
-  const value = (list || []).reduce((a, r) => a + Math.max(r.stock, 0) * r.cost, 0);
+  const list = rows && rows.filter((r) => matches(r, q) && (!kind || r.kind === kind) && (!low || (r.kind === 'stock' && r.active && r.stock < r.min_stock)));
+  const value = (list || []).reduce((a, r) => a + (r.kind === 'stock' ? Math.max(r.stock, 0) * r.cost : 0), 0);
   return (
     <>
-      <PageHead title="Magazzino" subtitle={list ? `${list.length} articoli · valore a costo ${eur(value)}` : ''}>
+      <PageHead title="Articoli e servizi" subtitle={list ? `${list.length} ${list.length === 1 ? "voce" : "voci"} · valore del magazzino a costo ${eur(value)}` : ''}>
         <Search value={q} onChange={setQ} />
+        <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Tipo" style={{ width: "auto" }}><option value="">Tutti i tipi</option>{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         <label className="check"><input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} /> Sotto scorta</label>
-        {can('products', 'create') && <button className="btn primary" onClick={() => setEdit({})}>+ Nuovo articolo</button>}
+        {can('products', 'create') && <button className="btn primary" onClick={() => setEdit({})}>+ Nuovo</button>}
       </PageHead>
-      <Table rows={list} onRow={setEdit} empty="Nessun articolo."
+      <Table rows={list} onRow={setEdit} empty="Nessun articolo o servizio."
         columns={[
           { key: 'code', label: 'Codice', render: (r) => <b>{r.code}</b> },
           { key: 'name', label: 'Descrizione', render: (r) => <>{r.name} {!r.active && <Badge>disattivato</Badge>}</> },
+          { key: 'kind', label: 'Tipo', render: (r) => <Badge color={r.kind === 'stock' ? 'blue' : r.kind === 'service' ? 'green' : 'gray'}>{KIND_SHORT[r.kind]}</Badge> },
+          { key: 'category', label: 'Categoria' },
           { key: 'price', label: 'Prezzo', right: true, render: (r) => eur(r.price) },
           { key: 'cost', label: 'Costo', right: true, render: (r) => eur(r.cost) },
-          { key: 'stock', label: 'Giacenza', right: true, render: (r) => <span className={r.stock < r.min_stock ? 'stock-low' : ''}>{qty(r.stock)} {r.unit}</span> },
-          { key: 'min_stock', label: 'Scorta min.', right: true, render: (r) => qty(r.min_stock) },
+          { key: 'stock', label: 'Giacenza', right: true, render: (r) => r.kind === 'stock' ? <span className={r.stock < r.min_stock ? 'stock-low' : ''}>{qty(r.stock)} {r.unit}</span> : '—' },
+          { key: 'min_stock', label: 'Scorta min.', right: true, render: (r) => r.kind === 'stock' ? qty(r.min_stock) : '—' },
         ]} />
       {edit && <ProductForm product={edit} go={go} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />}
     </>

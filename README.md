@@ -76,7 +76,7 @@ Sul server, in **Causali e campi**:
 
 Ogni causale può anche:
 
-- **muovere il magazzino** (carico o scarico, per le righe con un articolo): di serie la *Fattura* scarica e la *Fattura fornitore* carica;
+- **muovere il magazzino** (carico o scarico, per le righe con un articolo di magazzino): di serie la *Fattura* scarica e la *Fattura fornitore* carica;
 - **andare in contabilità** (scadenzario e riepilogo IVA);
 - **produrre il file XML della fattura elettronica** (FatturaPA, tipo TD01, TD04 nota di credito, ecc.).
 
@@ -84,7 +84,7 @@ Una nuova causale non è visibile agli utenti finché non gliela concedi in **Ut
 
 ## Magazzino, acquisti e contabilità
 
-- **Magazzino:** articoli con codice, prezzo, costo, IVA e scorta minima. La giacenza viene dai movimenti dei documenti e dalle rettifiche manuali. Nei documenti scegli l'articolo dalla riga: descrizione, prezzo (o costo negli acquisti) e IVA si compilano da soli.
+- **Articoli e servizi:** un'unica anagrafica con tre tipi: *articoli di magazzino* (con giacenza), *articoli di vendita* (senza gestione dello stock) e *servizi*. Tutti e tre si usano nelle righe di qualsiasi documento; ognuno ha codice, codice a barre, categoria, prezzo, costo e IVA. Solo gli articoli di magazzino hanno la scorta minima. La giacenza viene dai movimenti dei documenti e dalle rettifiche manuali. Nei documenti scegli l'articolo dalla riga: descrizione, prezzo (o costo negli acquisti) e IVA si compilano da soli.
 - **Acquisti:** le aziende possono essere clienti, fornitori o entrambi. Nella sezione *Acquisti* trovi *Ordini fornitore* e *Fatture fornitore*.
 - **Contabilità:** scadenzario di incassi e pagamenti (con quelli scaduti), registrazione del pagamento e riepilogo IVA del periodo. È un promemoria, non sostituisce i registri del commercialista.
 - **Fattura elettronica:** in **Impostazioni** inserisci partita IVA, indirizzo completo e regime fiscale; nelle aziende il codice destinatario SDI o la PEC. Dalla fattura premi **XML FatturaPA** e salva il file. LibreCRM non invia la fattura allo SdI: carica il file sul portale *Fatture e Corrispettivi* dell'Agenzia delle Entrate o passalo al tuo intermediario.

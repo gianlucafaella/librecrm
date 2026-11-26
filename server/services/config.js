@@ -100,8 +100,8 @@ module.exports = function configServices(db, log) {
             db.prepare('DELETE FROM stock_moves WHERE document_id IN (SELECT id FROM documents WHERE type=?)').run(code);
             if (f.stock_effect !== 'none') {
               db.prepare(`INSERT INTO stock_moves (product_id, quantity, document_id, date, reason, user_id)
-                SELECT i.product_id, ? * i.quantity, d.id, d.date, ? || ' ' || d.number, d.owner_id FROM document_items i JOIN documents d ON d.id=i.document_id
-                WHERE d.type=? AND i.product_id IS NOT NULL AND d.status NOT IN ('cancelled','rejected')`).run(f.stock_effect === 'load' ? 1 : -1, f.name, code);
+                SELECT i.product_id, ? * i.quantity, d.id, d.date, ? || ' ' || d.number, d.owner_id FROM document_items i JOIN documents d ON d.id=i.document_id JOIN products p ON p.id=i.product_id AND p.kind='stock'
+                WHERE d.type=? AND d.status NOT IN ('cancelled','rejected')`).run(f.stock_effect === 'load' ? 1 : -1, f.name, code);
             }
           }
         })();

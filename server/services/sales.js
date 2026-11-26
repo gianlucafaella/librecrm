@@ -55,7 +55,7 @@ function parseItems(items) {
 
 module.exports = function salesServices(db, log) {
   const getDoc = db.prepare('SELECT * FROM documents WHERE id=?');
-  const getItems = db.prepare(`SELECT i.description, i.quantity, i.unit_price, i.discount, i.vat_rate, i.product_id, i.vat_nature, p.code product_code, p.unit
+  const getItems = db.prepare(`SELECT i.description, i.quantity, i.unit_price, i.discount, i.vat_rate, i.product_id, i.vat_nature, p.code product_code, p.unit, p.kind product_kind
     FROM document_items i LEFT JOIN products p ON p.id=i.product_id WHERE i.document_id=? ORDER BY i.position`);
   const insItem = db.prepare('INSERT INTO document_items (document_id, position, description, quantity, unit_price, discount, vat_rate, product_id, vat_nature) VALUES (?,?,?,?,?,?,?,?,?)');
   const setting = (k, def) => (db.prepare('SELECT value FROM settings WHERE key=?').get(k)?.value ?? def);
@@ -105,7 +105,7 @@ module.exports = function salesServices(db, log) {
     if (t.stock_effect === 'none' || ['cancelled', 'rejected'].includes(d.status)) return;
     const sign = t.stock_effect === 'load' ? 1 : -1;
     const ins = db.prepare('INSERT INTO stock_moves (product_id, quantity, document_id, date, reason, user_id) VALUES (?,?,?,?,?,?)');
-    for (const i of getItems.all(docId)) if (i.product_id) ins.run(i.product_id, sign * i.quantity, docId, d.date, `${t.name} ${d.number}`, d.owner_id);
+    for (const i of getItems.all(docId)) if (i.product_kind === 'stock') ins.run(i.product_id, sign * i.quantity, docId, d.date, `${t.name} ${d.number}`, d.owner_id);
   }
 
   // Crea un documento (con numerazione progressiva per tipo e anno) dentro una transazione.

@@ -279,8 +279,8 @@ app.whenReady().then(async () => {
     // ---- Fase 3: magazzino, acquisti, contabilità ----
     await step('Magazzino: nuovo articolo', async () => {
       await t(`document.querySelectorAll('.modal [aria-label="Chiudi"]').forEach((b) => b.click())`); await sleep(300);
-      await t(`__t.click('Magazzino', '.nav-item')`); await sleep(400);
-      await t(`__t.click('+ Nuovo articolo')`); await sleep(300);
+      await t(`__t.click('Articoli e servizi', '.nav-item')`); await sleep(400);
+      await t(`__t.click('+ Nuovo')`); await sleep(300);
       await t(`__t.set('Codice','VITE-10'); __t.set('Descrizione','Vite inox 10mm'); __t.set('Prezzo di vendita','0.5'); __t.set("Costo d'acquisto",'0.2'); __t.set('Scorta minima','100')`);
       await t(`__t.click('Salva')`); await sleep(500); await noModalOpen();
       await expectText('VITE-10');
@@ -294,7 +294,7 @@ app.whenReady().then(async () => {
       await t(`__t.click('Salva')`); await sleep(700);
       await expectText('Fattura fornitore FF-' + new Date().getFullYear() + '/0001');
       await t(`document.querySelectorAll('.modal [aria-label="Chiudi"]').forEach((b) => b.click())`); await sleep(300);
-      await t(`__t.click('Magazzino', '.nav-item')`); await sleep(400);
+      await t(`__t.click('Articoli e servizi', '.nav-item')`); await sleep(400);
       await expectText('500 pz');
     });
     await shot('12-magazzino');

@@ -287,6 +287,13 @@ const MIGRATIONS = [
   CREATE INDEX idx_assets_company ON assets(company_id);
   CREATE INDEX idx_interv_ticket ON interventions(ticket_id);
   `,
+  // 2.1 blocco A: anagrafica unica articoli e servizi. Solo i 'stock' muovono il magazzino; gli esistenti restano 'stock'.
+  `
+  ALTER TABLE products ADD COLUMN kind TEXT NOT NULL DEFAULT 'stock' CHECK (kind IN ('stock','sale','service'));
+  ALTER TABLE products ADD COLUMN barcode TEXT;
+  ALTER TABLE products ADD COLUMN category TEXT;
+  CREATE UNIQUE INDEX idx_products_barcode ON products(barcode) WHERE barcode IS NOT NULL;
+  `,
 ];
 
 // key: Buffer di 32 byte (database cifrato SQLCipher, AES-256) oppure null (solo test in memoria).

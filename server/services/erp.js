@@ -8,14 +8,18 @@ module.exports = function erpServices(db, log, call) {
   const getProduct = db.prepare(`SELECT p.*, ${stockOf} stock FROM products p WHERE id=?`);
 
   function productFields(p) {
+    const kind = v.oneOf(p.kind || 'stock', 'Tipo', ['stock', 'sale', 'service']);
     return {
+      kind,
+      barcode: v.text(p.barcode, 'Codice a barre', { max: 50 }),
+      category: v.text(p.category, 'Categoria', { max: 60 }),
       code: v.text(p.code, 'Codice articolo', { required: true, max: 35 }),
       name: v.text(p.name, 'Descrizione', { required: true, max: 200 }),
-      unit: v.text(p.unit, 'Unità di misura', { max: 10 }) || 'pz',
+      unit: v.text(p.unit, 'Unità di misura', { max: 10 }) || (kind === 'service' ? 'h' : 'pz'),
       price: v.number(p.price, 'Prezzo di vendita', { min: 0, max: 1e12 }) || 0,
       cost: v.number(p.cost, 'Costo', { min: 0, max: 1e12 }) || 0,
       vat_rate: v.number(p.vat_rate ?? 22, 'IVA', { required: true, min: 0, max: 100 }),
-      min_stock: v.number(p.min_stock, 'Scorta minima', { min: 0, max: 1e9 }) || 0,
+      min_stock: kind === 'stock' ? v.number(p.min_stock, 'Scorta minima', { min: 0, max: 1e9 }) || 0 : 0,
       active: p.active === false ? 0 : 1,
       notes: v.text(p.notes, 'Note', { max: 2000 }),
     };
@@ -46,6 +50,8 @@ module.exports = function erpServices(db, log, call) {
       ctx.need('products', p.id ? 'edit' : 'create');
       const f = productFields(p);
       if (db.prepare('SELECT 1 FROM products WHERE code=? AND id<>?').get(f.code, p.id || 0)) v.fail('Codice articolo già usato');
+      if (f.barcode && db.prepare('SELECT 1 FROM products WHERE barcode=? AND id<>?').get(f.barcode, p.id || 0)) v.fail('Codice a barre già usato');
+      if (p.id && f.kind !== 'stock' && db.prepare('SELECT 1 FROM stock_moves WHERE product_id=?').get(p.id)) v.fail("L'articolo ha movimenti di magazzino: non può diventare articolo di vendita o servizio");
       const cols = Object.keys(f);
       if (p.id) {
         const id = v.id(p.id, 'Articolo');
@@ -71,6 +77,7 @@ module.exports = function erpServices(db, log, call) {
     // Rettifica manuale (inventario, rotture, carichi senza documento): quantità positiva = carico, negativa = scarico.
     'stock.adjust': { perm: 'products.edit', fn: (ctx, p) => {
       const prod = getProduct.get(v.id(p.product_id, 'Articolo')) || v.fail('Articolo non trovato');
+      if (prod.kind !== 'stock') v.fail('Solo gli articoli di magazzino hanno una giacenza');
       const qty = v.number(p.quantity, 'Quantità', { required: true, min: -1e9, max: 1e9 });
       if (!qty) v.fail('Quantità: indicare un valore diverso da zero');
       const reason = v.text(p.reason, 'Causale del movimento', { required: true, max: 200 });

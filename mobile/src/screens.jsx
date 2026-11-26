@@ -460,7 +460,7 @@ export function More({ user, server, onLogout, onForget }) {
   const [ships] = useLoad(can('shipments') ? 'shipments.list' : null);
   const [products] = useLoad(can('products') ? 'products.list' : null);
   const [pq, setPq] = useState('');
-  const stockList = (products || []).filter((x) => x.active && matches(x, pq));
+  const stockList = (products || []).filter((x) => x.active && x.kind === 'stock' && matches(x, pq));
   return (
     <>
       <Header title="Altro" />

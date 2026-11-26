@@ -117,6 +117,7 @@ module.exports = function aftersalesServices(db, log) {
       const t = editableTicket(ctx, p.id);
       if (t.kind !== 'rma' || !t.product_id) v.fail('Il ticket non è un reso con articolo');
       if (t.received_at) v.fail('Merce già rientrata');
+      if (db.prepare('SELECT kind FROM products WHERE id=?').get(t.product_id).kind !== 'stock') v.fail('Solo gli articoli di magazzino possono rientrare a magazzino');
       db.transaction(() => {
         db.prepare('INSERT INTO stock_moves (product_id, quantity, ticket_id, date, reason, user_id) VALUES (?,?,?,?,?,?)')
           .run(t.product_id, t.quantity, t.id, today(), `Reso ${t.number}`, ctx.user.id);

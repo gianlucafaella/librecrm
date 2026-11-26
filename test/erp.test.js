@@ -211,3 +211,39 @@ test('FatturaPA: controlli sui dati e XML FPR12', () => {
   ko(admin.call('documents.fatturapa', { id: ff }), /non prevede/);
   ko(mario.call('documents.fatturapa', { id: ft }), /non trovato/);
 });
+
+test('2.1 blocco A: articoli di magazzino, di vendita e servizi nelle righe', () => {
+  const { admin, db, errors, cliente, vite } = seed();
+  // Gli articoli già esistenti restano di magazzino
+  assert.equal(ok(admin.call('products.get', { id: vite })).kind, 'stock');
+  const serv = ok(admin.call('products.save', { kind: 'service', code: 'MAN-H', name: 'Manodopera', price: 40 })).id;
+  const vend = ok(admin.call('products.save', { kind: 'sale', code: 'CANONE', name: 'Canone assistenza', price: 100, barcode: '8001234567890', category: 'Contratti' })).id;
+  const s = ok(admin.call('products.get', { id: serv }));
+  assert.deepEqual([s.unit, s.min_stock], ['h', 0]);
+  ko(admin.call('products.save', { kind: 'magic', code: 'X', name: 'X' }), /Tipo/);
+  ko(admin.call('products.save', { kind: 'sale', code: 'DUP', name: 'Doppio', barcode: '8001234567890' }), /barre già usato/);
+
+  // Fattura con tre tipi di riga: si scarica solo l'articolo di magazzino
+  const items = [
+    { description: 'Vite', quantity: 10, unit_price: 0.5, vat_rate: 22, product_id: vite },
+    { description: 'Manodopera', quantity: 2, unit_price: 40, vat_rate: 22, product_id: serv },
+    { description: 'Canone', quantity: 1, unit_price: 100, vat_rate: 22, product_id: vend },
+  ];
+  const pr = ok(admin.call('documents.save', { type: 'quote', company_id: cliente, date: '2026-06-01', items })).id;
+  const ft = ok(admin.call('documents.convert', { id: ok(admin.call('documents.convert', { id: pr })).id })).id;
+  const moves = db.prepare('SELECT product_id, quantity FROM stock_moves WHERE document_id=?').all(ft);
+  assert.deepEqual(moves.map((m) => [m.product_id, m.quantity]), [[vite, -10]]);
+  assert.equal(ok(admin.call('documents.get', { id: ft })).items.length, 3);
+
+  // Cambio dell'effetto della causale: rigenera solo i movimenti degli articoli di magazzino
+  const t = ok(admin.call('config.get')).docTypes.find((x) => x.code === 'invoice');
+  ok(admin.call('doctypes.save', { ...t, stock_effect: 'none' }));
+  ok(admin.call('doctypes.save', { ...t, stock_effect: 'unload' }));
+  assert.deepEqual(db.prepare('SELECT product_id FROM stock_moves WHERE document_id=?').all(ft).map((m) => m.product_id), [vite]);
+
+  // Niente giacenza per servizi e articoli di vendita; un articolo movimentato non cambia tipo
+  ko(admin.call('stock.adjust', { product_id: serv, quantity: 1, reason: 'x' }), /Solo gli articoli di magazzino/);
+  ko(admin.call('products.save', { ...ok(admin.call('products.get', { id: vite })), kind: 'service' }), /movimenti di magazzino/);
+  ok(admin.call('products.save', { ...ok(admin.call('products.get', { id: vend })), kind: 'service' }));
+  assert.deepEqual(errors, []);
+});
