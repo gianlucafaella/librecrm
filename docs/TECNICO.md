@@ -216,7 +216,7 @@ Guida per l'utente: [DOCKER.md](DOCKER.md).
 
 ## App Android
 
-- Package `eu.librecrm.app`, versionCode 2. `usesCleartextTraffic=false`, `allowBackup=false`, schema WebView `https`.
+- Package `eu.librecrm.app`, versionCode 3. `usesCleartextTraffic=false`, `allowBackup=false`, schema WebView `https`.
 - `PinnedHttpPlugin` (Capacitor): `fetchCert({host, port})` legge l'impronta durante l'handshake senza inviare dati; `post({host, port, fingerprint, path, headers, body})` usa `HttpsURLConnection` con un `X509TrustManager` che accetta solo l'impronta attesa. Il nome host non viene verificato, perché l'identità è garantita dal pin. Percorsi ammessi: `/api` e `/pair`. Header inoltrati: solo `X-Device-Token` e `Authorization`.
 - `mobile/src/net.js`: abbinamento, token di sessione, gestione di sessione scaduta e dispositivo revocato (si torna all'abbinamento).
 

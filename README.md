@@ -20,10 +20,10 @@ I file si scaricano dalla pagina **Releases** del repository.
 
 | Programma | Per chi | File |
 |---|---|---|
-| **LibreCRM Server** (Windows) | Il PC che custodisce i dati. Contiene anche l'interfaccia completa e l'area di configurazione. | `LibreCRM-Server-Setup-2.0.0.exe` |
+| **LibreCRM Server** (Windows) | Il PC che custodisce i dati. Contiene anche l'interfaccia completa e l'area di configurazione. | `LibreCRM-Server-Setup-2.1.0.exe` |
 | **LibreCRM Server** (Linux) | In alternativa: un server Linux con Docker, configurato da una console web locale. | `docker compose up -d` ([guida](docs/DOCKER.md)) |
-| **LibreCRM Client** | Gli altri PC Windows dell'ufficio. Non salva dati in locale. | `LibreCRM-Client-Setup-2.0.0.exe` |
-| **App Android** | Telefoni (Android 7 o superiore). | `LibreCRM-Android-2.0.0.apk` |
+| **LibreCRM Client** | Gli altri PC Windows dell'ufficio. Non salva dati in locale. | `LibreCRM-Client-Setup-2.1.0.exe` |
+| **App Android** | Telefoni (Android 7 o superiore). | `LibreCRM-Android-2.1.0.apk` |
 
 ## Sicurezza
 
@@ -38,7 +38,7 @@ I file si scaricano dalla pagina **Releases** del repository.
 
 ### 1. Server (un solo PC)
 
-1. Esegui `LibreCRM-Server-Setup-2.0.0.exe`. Windows chiede i permessi di amministratore: il programma va in `C:\Program Files\LibreCRM Server`.
+1. Esegui `LibreCRM-Server-Setup-2.1.0.exe`. Windows chiede i permessi di amministratore: il programma va in `C:\Program Files\LibreCRM Server`.
 2. Al primo avvio scegli **dove salvare i dati** (es. `D:\LibreCRM-Dati`).
 3. **Salva la chiave di recupero** che compare (stampala o scrivila su carta, lontano dal PC). Viene mostrata solo questa volta.
 4. Crea l'account amministratore, poi attiva la 2FA: inquadra il QR code con l'app di autenticazione e inserisci il codice.
@@ -58,11 +58,11 @@ Per ogni dispositivo: **Genera codice** (tipo *PC client* o *Telefono*). Compaio
 
 ### 3. Client Windows
 
-Installa `LibreCRM-Client-Setup-2.0.0.exe`, aprilo e incolla il link (oppure inserisci indirizzo, impronta e codice). Poi accedi con il tuo utente.
+Installa `LibreCRM-Client-Setup-2.1.0.exe`, aprilo e incolla il link (oppure inserisci indirizzo, impronta e codice). Poi accedi con il tuo utente.
 
 ### 4. App Android
 
-Copia `LibreCRM-Android-2.0.0.apk` sul telefono e installalo (Android chiederà di consentire l'installazione da questa fonte). Apri **LibreCRM**, tocca **Scansiona QR** e inquadra il QR sullo schermo del server (oppure inserisci i dati a mano).
+Copia `LibreCRM-Android-2.1.0.apk` sul telefono e installalo (Android chiederà di consentire l'installazione da questa fonte). Apri **LibreCRM**, tocca **Scansiona QR** e inquadra il QR sullo schermo del server (oppure inserisci i dati a mano).
 
 **Da fuori ufficio:** non aprire la porta sul router. Usa una VPN (Tailscale o Headscale): vedi [docs/RETE-REMOTA.md](docs/RETE-REMOTA.md). I dispositivi abbinati con il QR conoscono sia l'indirizzo dell'ufficio sia quello VPN e passano da uno all'altro da soli.
 

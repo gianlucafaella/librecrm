@@ -8,7 +8,7 @@ name: librecrm
 services:
   librecrm:
     build: .
-    image: librecrm-server:2.0.0
+    image: librecrm-server:2.1.0
     restart: unless-stopped
     environment:
       LIBRECRM_HOSTS: ${LIBRECRM_HOSTS:?Imposta LIBRECRM_HOSTS nel file .env}
