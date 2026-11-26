@@ -7,6 +7,9 @@ const { openDatabase, copyDatabase } = require('../server/db');
 const { createApi } = require('../server/services');
 const { createNetServer, ensureTls } = require('../server/net');
 const keystore = require('../server/keystore');
+const update = require('../server/update');
+const { spawn } = require('child_process');
+const os = require('os');
 const { createMainWindow, savePdf, saveXml } = require('./window');
 const { DB_NAME, readConfig, writeConfig, resolveDataDir, checkWritable } = require('./datadir');
 
@@ -18,6 +21,7 @@ const KEEP_BACKUPS = 10;
 const DEFAULT_PORT = 8787;
 const NET_HOST = process.env.LIBRECRM_NET_HOST || '0.0.0.0'; // i test usano 127.0.0.1 (niente richiesta firewall)
 let DATA_DIR, BACKUP_DIR, DB_FILE;
+let pendingUpdate = null; // pacchetto verificato, in attesa di conferma
 
 function logError(where, err) {
   try {
@@ -227,6 +231,24 @@ app.whenReady().then(async () => {
       if (action === 'backup') return { ok: true, data: backup(core.db) };
       if (action === 'openBackups') { fs.mkdirSync(BACKUP_DIR, { recursive: true }); await shell.openPath(BACKUP_DIR); return { ok: true, data: true }; }
       if (action === 'changeDataDir') return await changeDataDir();
+      if (action === 'updateCheck') {
+        const r = await dialog.showOpenDialog(win, { title: 'Pacchetto di aggiornamento LibreCRM', properties: ['openFile'], filters: [{ name: 'Aggiornamento LibreCRM', extensions: ['exe'] }] });
+        if (r.canceled || !r.filePaths[0]) return { ok: true, data: null };
+        try { pendingUpdate = update.verify(fs.readFileSync(r.filePaths[0]), { trustedKeys: update.trustedKeys(core.db), platform: 'win32', currentVersion: app.getVersion() }); } catch (e) { pendingUpdate = null; return { ok: false, error: e.message }; }
+        return { ok: true, data: pendingUpdate.manifest };
+      }
+      if (action === 'updateInstall') {
+        if (!pendingUpdate) return { ok: false, error: 'Scegli e verifica prima il pacchetto' };
+        const { manifest, payload: exe } = pendingUpdate;
+        const file = backup(core.db);
+        const setup = path.join(os.tmpdir(), `LibreCRM-Server-Setup-${manifest.version}.exe`);
+        fs.writeFileSync(setup, exe);
+        pendingUpdate = null;
+        // Installer NSIS silenzioso: sostituisce i file e riapre LibreCRM (--force-run). Windows chiede il consenso UAC.
+        spawn(setup, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+        setTimeout(() => app.quit(), 500);
+        return { ok: true, data: { version: manifest.version, backup: path.basename(file) } };
+      }
       if (action === 'network') return await setNetwork(payload);
       if (action === 'networkHosts') return setNetworkHosts(payload);
       if (action === 'info') return { ok: true, data: { dataDir: DATA_DIR, version: app.getVersion(), network: netInfo() } };

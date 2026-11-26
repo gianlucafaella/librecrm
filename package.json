@@ -16,7 +16,10 @@
     "dist:server": "npm run build:ui && electron-builder --win nsis",
     "dist:client": "npm run build:ui && electron-builder --win nsis --config electron-builder.client.json",
     "dist": "npm run dist:server && npm run dist:client",
-    "apk": "node scripts/build-apk.js"
+    "apk": "node scripts/build-apk.js",
+    "update:keygen": "node scripts/update-keygen.js",
+    "update:win": "npm run dist:server && node scripts/make-update.js win32",
+    "update:linux": "npm run build:ui && node scripts/make-update.js linux"
   },
   "build": {
     "appId": "eu.librecrm.server",
@@ -57,6 +60,7 @@
     "better-sqlite3-multiple-ciphers": "^13.2.0",
     "exceljs": "^4.4.0",
     "jsqr": "^1.4.0",
+    "jszip": "^3.10.1",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

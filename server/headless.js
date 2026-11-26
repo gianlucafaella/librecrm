@@ -17,6 +17,7 @@ const { createApi } = require('./services');
 const { createNetServer, ensureTls, isVpnAddress } = require('./net');
 const { createConsole } = require('./console');
 const keystore = require('./keystore');
+const update = require('./update');
 const { documentHtml } = require('../electron/pdf');
 const { DB_NAME, readConfig, writeConfig, checkWritable } = require('../electron/datadir');
 
@@ -63,6 +64,7 @@ async function main() {
   }
   let core = null;
   let lockReason = null;
+  let pendingUpdate = null; // pacchetto verificato, in attesa di conferma
   const cfgHosts = () => (readConfig(CONFIG_FILE).network || {}).hosts || [];
 
   async function openCore(key) {
@@ -117,6 +119,22 @@ async function main() {
       if (user.role !== 'admin') return { ok: false, error: 'Operazione riservata agli amministratori' };
       if (action === 'backup') return { ok: true, data: backup(core.db) };
       if (action === 'info') return { ok: true, data: { dataDir: DATA_DIR, version: VERSION, headless: true, network: netInfo() } };
+      if (action === 'updateCheck') {
+        if (!process.env.LIBRECRM_BOOT) return { ok: false, error: 'Aggiornamenti disponibili solo avviando il server con server/boot.js (immagine Docker)' };
+        if (!Buffer.isBuffer(payload && payload.data)) return { ok: false, error: 'Carica il file del pacchetto' };
+        try { pendingUpdate = update.verify(payload.data, { trustedKeys: update.trustedKeys(core.db), platform: 'linux', currentVersion: VERSION }); } catch (e) { pendingUpdate = null; return { ok: false, error: e.message }; }
+        return { ok: true, data: pendingUpdate.manifest };
+      }
+      if (action === 'updateInstall') {
+        if (!pendingUpdate) return { ok: false, error: 'Carica e verifica prima il pacchetto' };
+        const { manifest, payload: zip } = pendingUpdate;
+        const file = backup(core.db);
+        try { await update.stage(zip, manifest.version, path.join(DATA_DIR, 'updates')); } catch (e) { return { ok: false, error: e.message }; }
+        pendingUpdate = null;
+        log(`Aggiornamento ${manifest.version} installato (backup: ${path.basename(file)}): riavvio`);
+        setTimeout(() => stop(update.EXIT_UPDATE), 500);
+        return { ok: true, data: { version: manifest.version, backup: path.basename(file) } };
+      }
       if (action === 'network') return { ok: false, error: 'Sul server Linux l\'accesso dai client è sempre attivo: la porta si imposta con LIBRECRM_PORT nel docker-compose.' };
       if (action === 'networkHosts') {
         const hosts = String((payload && payload.hosts) || '').split(/[\s,;]+/).map((h) => h.trim()).filter(Boolean);
@@ -143,16 +161,16 @@ async function main() {
   log(`LibreCRM Server ${VERSION} avviato. Console amministratore: http://localhost:${cport} (solo da questa macchina o tramite tunnel SSH)`);
 
   let stopping = false;
-  const stop = async () => {
+  const stop = async (code = 0) => {
     if (stopping) return;
     stopping = true;
     log('Arresto in corso…');
     await consoleSrv.stop();
     if (core) { await core.net.stop(); try { core.db.close(); } catch { /* già chiuso */ } }
-    process.exit(0);
+    process.exit(code);
   };
-  process.on('SIGTERM', stop);
-  process.on('SIGINT', stop);
+  process.on('SIGTERM', () => stop());
+  process.on('SIGINT', () => stop());
   return { stop, consolePort: cport };
 }
 

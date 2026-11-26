@@ -84,6 +84,7 @@ Headscale gestisce solo chi entra nella VPN e non vede i dati di LibreCRM. Immag
   docker compose up -d --build
   ```
   Le migrazioni del database sono automatiche e all'avvio viene creato un backup.
+  In alternativa, senza ricostruire l'immagine: **Impostazioni → Aggiornamenti** nella console, con un pacchetto `.zip` firmato. Se la nuova versione non parte, il server torna alla precedente (vedi `docs/SVILUPPO.md`).
 - **Chiave persa o nuovo server:** se `secrets/librecrm.key` non c'è, il server parte con il database bloccato. Apri la console e inserisci la chiave di recupero: la chiave viene salvata di nuovo in `secrets/`.
 - **Da Windows a Linux:** copia `librecrm.db` nella cartella `data/`, avvia il server e sbloccalo con la chiave di recupero.
 - **Arresto:** `docker compose down`. Database e chiave restano nei volumi.

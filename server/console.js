@@ -9,6 +9,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const MAX_BODY = 1024 * 1024;
+const MAX_UPDATE = 300 * 1024 * 1024; // pacchetto di aggiornamento (solo amministratore, verificato dal server)
 const IDLE_MS = 30 * 60 * 1000;
 const FAIL_WINDOW_MS = 5 * 60 * 1000;
 const MAX_FAILS = 10;
@@ -81,12 +82,19 @@ function createConsole({ api, getApi = () => api, distDir, system, documentHtml 
       return res.end(html);
     }
     if (req.method === 'GET') return serveStatic(req, res, url);
-    if (req.method !== 'POST' || !['/console/api', '/console/system'].includes(url.pathname)) return send(res, 404, { ok: false, error: 'Non trovato' });
+    if (req.method !== 'POST' || !['/console/api', '/console/system', '/console/update'].includes(url.pathname)) return send(res, 404, { ok: false, error: 'Non trovato' });
 
     // CSRF: Origin uguale all'host locale e header personalizzato (impossibile da un altro sito senza preflight).
     const origin = req.headers.origin;
     if ((origin && origin !== `http://${req.headers.host}`) || req.headers['x-librecrm'] !== '1') return send(res, 403, { ok: false, error: 'Richiesta non consentita' });
 
+    if (url.pathname === '/console/update') {
+      const chunks = [];
+      let n = 0;
+      for await (const c of req) { n += c.length; if (n > MAX_UPDATE) return send(res, 413, { ok: false, error: 'Pacchetto troppo grande' }); chunks.push(c); }
+      const sess = getSession(req);
+      return send(res, 200, await system('updateCheck', { data: Buffer.concat(chunks) }, sess.s));
+    }
     let body = '';
     let size = 0;
     for await (const c of req) { size += c.length; if (size > MAX_BODY) return send(res, 413, { ok: false, error: 'Richiesta troppo grande' }); body += c; }
@@ -120,7 +128,7 @@ function createConsole({ api, getApi = () => api, distDir, system, documentHtml 
   return {
     start: (port, host) => new Promise((resolve, reject) => {
       server = http.createServer((req, res) => handle(req, res).catch(() => send(res, 500, { ok: false, error: 'Errore imprevisto' })));
-      server.headersTimeout = 15000; server.requestTimeout = 15000;
+      server.headersTimeout = 15000; server.requestTimeout = 10 * 60 * 1000;
       server.once('error', reject);
       server.listen(port, host, () => resolve(server.address().port));
     }),

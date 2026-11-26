@@ -119,6 +119,41 @@ function SdiSettings() {
   );
 }
 
+// Aggiornamenti firmati: il server verifica firma, integrità e versione, poi fa il backup e installa.
+function UpdateSettings() {
+  const [keys, setKeys] = useState([]);
+  const [pkg, setPkg] = useState(null);
+  const [k, bindK, setK] = useForm({ name: '', key: '' });
+  const load = () => call('updates.keys').then(setKeys).catch(() => {});
+  useEffect(() => { load(); }, []);
+  const check = () => run(async () => { setPkg(null); setPkg(await system('updateCheck')); });
+  const install = () => run(async () => { const r = await system('updateInstall'); setPkg(null); toast(`Backup ${r.backup} creato: installazione della versione ${r.version}, LibreCRM si riavvia`); });
+  const addKey = () => run(() => call('updates.addKey', k), 'Chiave autorizzata').then((ok) => { if (ok) { setK({ name: '', key: '' }); load(); } });
+  const removeKey = (key) => run(() => call('updates.removeKey', { key }), 'Chiave rimossa').then(load);
+  return (
+    <div className="card pad">
+      <h3>Aggiornamenti</h3>
+      <p className="hint">Carica un pacchetto di aggiornamento firmato (.exe per Windows, .zip per Linux). Viene installato solo se è firmato da una chiave autorizzata ed è più recente della versione in uso; prima dell'installazione viene creato un backup. LibreCRM non scarica nulla da Internet.</p>
+      <div className="row"><button className="btn" onClick={check}>Scegli pacchetto…</button></div>
+      {pkg && <div className="card pad">
+        <p><b>Versione {pkg.version}</b> · firmata da {pkg.publisher ? 'Editore LibreCRM' : 'chiave aggiunta da te'} (<code>{pkg.signer}</code>) · {String(pkg.created || '').slice(0, 10)}</p>
+        {pkg.notes && <p className="hint">{pkg.notes}</p>}
+        <div className="row"><button className="btn primary" onClick={install}>Esegui backup e installa</button><button className="btn ghost" onClick={() => setPkg(null)}>Annulla</button></div>
+      </div>}
+      <h3>Chiavi autorizzate</h3>
+      <table className="table"><tbody>{keys.map((x) => (
+        <tr key={x.key}><td>{x.name}</td><td><code>{x.fingerprint}</code></td>
+          <td className="right">{!x.publisher && <button className="btn ghost" onClick={() => removeKey(x.key)}>Rimuovi</button>}</td></tr>))}</tbody></table>
+      <p className="hint">Per installare versioni modificate da te: crea una chiave con <code>node scripts/update-keygen.js</code> e incolla qui la chiave pubblica.</p>
+      <div className="form-grid">
+        <Field label="Nome"><input {...bindK('name')} placeholder="Es. Versione interna" /></Field>
+        <Field label="Chiave pubblica (base64)" wide><input {...bindK('key')} autoComplete="off" /></Field>
+      </div>
+      <div className="right"><button className="btn" onClick={addKey}>Autorizza chiave</button></div>
+    </div>
+  );
+}
+
 export default function Settings({ adminArea }) {
   return (
     <>
@@ -127,6 +162,7 @@ export default function Settings({ adminArea }) {
         <ChangePassword />
         {adminArea && <CompanySettings />}
         {adminArea && <SdiSettings />}
+        {adminArea && <UpdateSettings />}
       </div>
     </>
   );

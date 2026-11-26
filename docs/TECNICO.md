@@ -203,6 +203,13 @@ Guida per l'utente: [DOCKER.md](DOCKER.md).
   3. immagine finale `node:22-bookworm-slim` con utente `node`, volumi `/data` e `/secrets`, porte 8787/8788 e HEALTHCHECK sulla console.
 - **Compose:** servizio `librecrm`; profilo `headscale` con `headscale/headscale:0.29.8` (read-only, configurazione in `docker/headscale/config.yaml`) e `caddy:2` (HTTPS automatico davanti a Headscale). Tailscale gira sull'host, non nel container.
 
+## Aggiornamenti firmati (fase 7, blocco I)
+- `server/update.js`: formato del pacchetto = contenuto (installer `.exe` o `.zip`) + manifest JSON + firma Ed25519 + lunghezza + `LCUPDT01`. La firma copre il manifest (prodotto, piattaforma, versione, sha256 e dimensione del contenuto).
+- Chiavi autorizzate: `server/update-keys.json` (editore) + chiavi dell'amministratore in `server_secrets.update_keys` (metodi `updates.keys/addKey/removeKey`).
+- Installazione come azione di sistema `updateCheck` / `updateInstall`: `electron/main.js` (installer NSIS `/S --force-run`) e `server/headless.js` (estrazione in `data/updates/`, uscita con codice 75). Nella console il file arriva su `POST /console/update` (massimo 300 MB).
+- `server/boot.js` (CMD dell'immagine Docker) avvia la versione giusta, prova quella nuova per 60 s e torna alla precedente se non parte.
+- Script: `scripts/update-keygen.js`, `scripts/make-update.js`. Guida: `docs/SVILUPPO.md`.
+
 ## Client Windows
 
 `electron/client.js`: stesso bundle React. `window.crm.call` passa dall'IPC a `pinnedPost` verso il server. L'abbinamento (`client.json`) contiene host, porta, certificato, impronta e token del dispositivo cifrato con `safeStorage`. Il token di sessione resta solo in memoria. Il PDF viene generato in locale dai dati letti dal server. Le azioni di sistema del server (backup, rete…) rispondono "Operazione disponibile solo sul server". Il pacchetto non contiene `server/` né `node_modules`.
