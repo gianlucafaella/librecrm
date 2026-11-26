@@ -36,6 +36,10 @@ const of = api.call('doctypes.save', { name: 'Ordine conto lavoro', plural: 'Ord
 const vite = api.call('products.save', { code: 'VITE-10', name: 'Vite inox', price: 0.5, barcode: '8001234567890' }).data.id;
 // Blocco C: secondo magazzino e ordine confermato da prelevare con il terminale
 const furgone = api.call('warehouses.save', { name: 'Furgone' }).data.id;
+// Correzioni 2.1.0: ubicazione a livelli dell'articolo nel magazzino principale
+const zona = api.call('locations.save', { warehouse_id: 1, name: 'Zona A' }).data.id;
+const scaffale = api.call('locations.save', { warehouse_id: 1, parent_id: zona, name: 'Scaffale 3' }).data.id;
+api.call('products.setLocation', { product_id: vite, warehouse_id: 1, location_id: scaffale });
 const gara = api.call('fields.save', { entity: 'opportunities', label: 'Gara pubblica', kind: 'bool' }).data.id;
 const meta = api.call('users.meta').data;
 const perms = structuredClone(meta.defaults);
@@ -43,6 +47,7 @@ perms.mobile.invoice = { view: false }; // niente fatture sul telefono
 perms.mobile.companies.create = false;
 perms.mobile[of] = { view: true };
 perms.mobile.terminal = { view: true, create: true }; // Magazzino rapido
+perms.mobile.quote = { view: true, create: true, edit: true }; // Correzioni 2.1.0: documenti creati dal telefono
 api.call('users.save', { username: 'mario', full_name: 'Mario Bianchi', password: 'Mario2026', role: 'sales', permissions: perms });
 const az = api.call('companies.save', { name: 'Rossi Srl', city: 'Milano' }).data;
 // Fase 4: ticket assegnato al tecnico Mario
@@ -52,7 +57,9 @@ const ordine = api.call('documents.convert', { id: preventivo }).data.id;
 const tk = api.call('tickets.save', { company_id: az.id, subject: 'Caldaia in blocco', priority: 'urgent', owner_id: marioId }).data.id;
 const net = createNetServer({ api, db, tls: ensureTls(db), extraHosts: () => ['127.0.0.2', '127.0.0.1'] });
 
-// --- Equivalente del plugin Java ---
+// --- Equivalente dei plugin Java ---
+const deviceCalls = [];
+ipcMain.handle('device.record', (_e, name, o) => { deviceCalls.push({ call: name, ...o }); });
 const certs = new Map(); // impronta → PEM
 const sha = (der) => crypto.createHash('sha256').update(der).digest('hex');
 ipcMain.handle('pinned.fetchCert', (_e, { host, port, timeout = 15000 }) => new Promise((resolve, reject) => {
@@ -88,7 +95,7 @@ app.whenReady().then(async () => {
     const t = (js) => win.webContents.executeJavaScript(`(async () => { ${js} })()`, true);
     const text = () => t('return document.body.innerText');
     const shot = (n) => win.webContents.capturePage().then((img) => fs.writeFileSync(path.join(SHOTS, n + '.png'), img.toPNG()));
-    await t(`localStorage.removeItem("librecrm.theme"); document.documentElement.dataset.theme = "light"; window.__set = (label, value) => {
+    await t(`window.__set = (label, value) => {
       const f = [...document.querySelectorAll('.field')].find((x) => x.textContent.trim().startsWith(label));
       if (!f) throw new Error('Campo non trovato: ' + label);
       const el = f.querySelector('input,select,textarea');
@@ -116,11 +123,30 @@ app.whenReady().then(async () => {
     const tabs = await t(`return [...document.querySelectorAll('.tabs button')].map((b) => b.textContent)`);
     check((await text()).includes('Ciao, Mario'), 'Login utente');
     check(tabs.includes('Clienti') && tabs.includes('Documenti'), 'Schede visibili secondo i permessi Android');
+    check(tabs.length === 5 && tabs[4] === 'Altro', 'Menu in basso: 4 schede principali + Altro');
+    check(await t(`return document.documentElement.dataset.theme === (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') && localStorage.getItem('librecrm.theme') === 'system'`), 'Tema dell\'app: quello del sistema');
     await shot('12-mobile-home');
     await t(`__click('Documenti')`); await sleep(700);
     const segs = await t(`return document.body.innerText`);
     check(segs.includes('Preventivi') && !segs.includes('Fatture'), 'Fatture nascoste (permesso Android tolto)');
     check(segs.includes('Ordini conto lavoro'), 'Causale personalizzata visibile con permesso Android');
+    // Correzioni 2.1.0: nuovo preventivo dal telefono con articolo scelto dall'elenco, PDF e allegato
+    await t(`document.querySelector('.fab').click()`); await sleep(700);
+    await t(`__set('Cliente','${az.id}'); __click('Scegli articolo')`); await sleep(500);
+    await t(`[...document.querySelectorAll('.row')].find((r) => r.textContent.includes('VITE-10')).click()`); await sleep(300);
+    await t(`__set('Quantità','3'); [...document.querySelectorAll('button')].filter((b) => /Salva/.test(b.textContent)).pop().click()`); await sleep(1200);
+    const qPhone = api.call('documents.list', { type: 'quote' }).data.find((d) => d.id !== preventivo);
+    const qItems = qPhone && api.call('documents.get', { id: qPhone.id }).data.items;
+    check(qItems && qItems.length === 1 && qItems[0].product_id === vite && qItems[0].quantity === 3 && qItems[0].description === 'Vite inox', 'Documento creato dal telefono con articolo scelto dall\'elenco');
+    await t(`__click('PDF / Stampa')`); await sleep(800);
+    const pr = deviceCalls.find((c) => c.call === 'printHtml');
+    check(pr && /\.pdf$/.test(pr.name) && pr.html.includes('Vite inox'), 'PDF del documento dal telefono (stampa di sistema)');
+    await t(`const i = document.querySelector('input[type=file]'); const dt = new DataTransfer(); dt.items.add(new File(['ciao'], 'nota.txt', { type: 'text/plain' }));
+      i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); true`); await sleep(1000);
+    await t(`[...document.querySelectorAll('.row')].find((r) => r.textContent.includes('nota.txt')).click()`); await sleep(800);
+    const of1 = deviceCalls.find((c) => c.call === 'openFile');
+    check(api.call('attachments.list', { document_id: qPhone.id }).data.length === 1 && of1 && of1.name === 'nota.txt' && of1.data === Buffer.from('ciao').toString('base64'), 'Allegato aggiunto e aperto dal telefono');
+    await t(`history.back()`); await sleep(400);
     await t(`__click('Clienti')`); await sleep(700);
     check((await text()).includes('Rossi Srl'), 'Dati letti dal server via HTTPS pinnato');
     check(!(await t(`return !!document.querySelector('.fab')`)), 'Nessun pulsante "nuovo" senza permesso di creazione');
@@ -134,20 +160,55 @@ app.whenReady().then(async () => {
     check(fromPhone && JSON.parse(fromPhone.custom || '{}')[gara] === true, 'Campo personalizzato compilato dal telefono');
 
     // Tecnico: ticket assegnato, intervento registrato dal telefono
+    await t(`__click('Altro')`); await sleep(300);
     await t(`__click('Assistenza')`); await sleep(800);
     check((await text()).includes('Caldaia in blocco'), 'Ticket assegnato visibile nella scheda Assistenza');
     await t(`[...document.querySelectorAll('.row')].find((r) => r.textContent.includes('Caldaia in blocco')).click()`); await sleep(800);
     await t(`[...document.querySelectorAll('button')].find((b) => b.textContent === '+ Intervento').click()`); await sleep(500);
     await t(`__set('Ore','1.5'); __set('Lavoro svolto','Pulito bruciatore')`);
-    await t(`[...document.querySelectorAll('button')].filter((b) => /Salva/.test(b.textContent)).pop().click()`); await sleep(1000);
+    // Foto certificata: la fotocamera è simulata con un canvas animato
+    await t(`const fake = async () => { const c = document.createElement('canvas'); c.width = 640; c.height = 480; const x = c.getContext('2d');
+      setInterval(() => { x.fillStyle = '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0'); x.fillRect(0, 0, 640, 480); }, 50); return c.captureStream(10); };
+      if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = fake; else Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: fake } }); true`);
+    await t(`__click('📷 Scatta foto')`); await sleep(1200);
+    await t(`__click('Scatta')`); await sleep(800);
+    await t(`__click('Fine')`); await sleep(300);
+    check(await t(`return document.querySelectorAll('.thumb img').length === 1`), 'Foto scattata e mostrata nel modulo');
+    await t(`[...document.querySelectorAll('button')].filter((b) => /Salva/.test(b.textContent)).pop().click()`); await sleep(1500);
     const fromTech = api.call('tickets.get', { id: tk }).data;
     check(fromTech.interventions.length === 1 && fromTech.interventions[0].hours === 1.5 && fromTech.status === 'in_progress', 'Intervento registrato dal telefono');
+    const ph = fromTech.interventions[0]?.photos?.[0] && api.call('interventions.photo', { id: fromTech.interventions[0].photos[0].id }).data;
+    check(ph && ph.valid && ph.meta.gps.lat === 45.464211 && ph.meta.device.model === 'T1' && ph.meta.device.id === 'a1b2c3d4e5f60718' && ph.meta.offline === false && !ph.meta.clock_warning,
+      'Foto certificata: firma valida, GPS e dati del telefono registrati');
+    // Senza rete: l'intervento resta in coda sul telefono e parte al ritorno del server (una sola volta)
+    await net.stop();
+    await t(`__click('+ Intervento')`); await sleep(400);
+    await t(`__set('Ore','0.5'); __set('Lavoro svolto','Verifica senza rete')`);
+    await t(`[...document.querySelectorAll('button')].filter((b) => /Salva/.test(b.textContent)).pop().click()`); await sleep(4000);
+    check((await text()).includes('da inviare') && !!(await t(`return !!document.querySelector('.offline-bar')`)), 'Senza rete: intervento in coda sul telefono');
+    await t(`document.querySelector('.sheet .back').click()`); await sleep(300);
+    await t(`__click('Clienti')`); await sleep(800);
+    check((await text()).includes('Rossi Srl'), 'Senza rete: aziende consultabili dai dati salvati');
+    await net.start(PORT, '127.0.0.1');
+    // Il riavvio del server chiude le sessioni: nuovo accesso, poi la coda parte da sola
+    await t(`__click('Altro')`); await sleep(1500);
+    await t(`__set('Nome utente','mario'); __set('Password','Mario2026'); __click('Accedi')`); await sleep(2500);
+    await t(`__click('Altro')`); await sleep(800);
+    const after = api.call('tickets.get', { id: tk }).data.interventions;
+    check(after.length === 2 && after.some((i) => i.description === 'Verifica senza rete') && (await text()).includes('tutto inviato'), 'Rete tornata: coda inviata una sola volta');
+    await t(`__click('Assistenza')`); await sleep(500);
     await t(`document.querySelector('.sheet .back, .sheet button')?.click()`); await sleep(300);
 
     // Blocco C: Magazzino rapido. Il lettore laser scrive il codice e preme Invio: lo simuliamo così.
     const scan = (code) => t(`const i = document.querySelector('.scan-bar input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '${code}');
       i.dispatchEvent(new Event('input', { bubbles: true })); i.form.requestSubmit(); true`);
-    await t(`__click('Magazzino')`); await sleep(700);
+    await t(`__click('Altro')`); await sleep(300);
+    await t(`__click('Magazzino')`); await sleep(900);
+    await t(`const i = document.querySelector('.scan-bar input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'inox');
+      i.dispatchEvent(new Event('input', { bubbles: true })); true`); await sleep(300);
+    await t(`[...document.querySelectorAll('.pick-list .row')].find((r) => r.textContent.includes('VITE-10')).click()`); await sleep(800);
+    check((await text()).includes('Ubicazione: Zona A › Scaffale 3'), 'Terminale: articolo scelto dall\'elenco filtrato, con ubicazione');
+    await t(`__click('Annulla')`); await sleep(200);
     await scan('8001234567890'); await sleep(700);
     check((await text()).includes('Vite inox'), 'Terminale: articolo trovato dal codice a barre');
     await t(`__set('Quantità','10')`); await t(`__click('Conferma carico')`); await sleep(800);

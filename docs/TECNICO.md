@@ -219,6 +219,9 @@ Guida per l'utente: [DOCKER.md](DOCKER.md).
 - Package `eu.librecrm.app`, versionCode 3. `usesCleartextTraffic=false`, `allowBackup=false`, schema WebView `https`.
 - `PinnedHttpPlugin` (Capacitor): `fetchCert({host, port})` legge l'impronta durante l'handshake senza inviare dati; `post({host, port, fingerprint, path, headers, body})` usa `HttpsURLConnection` con un `X509TrustManager` che accetta solo l'impronta attesa. Il nome host non viene verificato, perché l'identità è garantita dal pin. Percorsi ammessi: `/api` e `/pair`. Header inoltrati: solo `X-Device-Token` e `Authorization`.
 - `mobile/src/net.js`: abbinamento, token di sessione, gestione di sessione scaduta e dispositivo revocato (si torna all'abbinamento).
+- `LibreDevicePlugin` (Capacitor, `mobile/src/device.js`): `info` (Android ID, produttore, modello, versione, IP locali; l'IMEI non è leggibile dalle app da Android 10), `location` (GPS con ora del satellite e indicatore di posizione simulata, timeout 30 s), `openFile` (file in cache + FileProvider), `printHtml` (stampa di sistema, anche "Salva come PDF").
+- Uso offline (`mobile/src/offline.js`, IndexedDB): le letture di campo e magazzino (`auth.status`, `config.get`, aziende, contatti, articoli, ticket, magazzini, ubicazioni) sono salvate e servite senza rete; interventi, foto e movimenti del terminale passano da `sync.push` con un uuid (tabella `sync_ops`), quindi un invio ripetuto non duplica. Le foto in coda puntano all'intervento con `intervention_ref` (uuid dell'intervento). Sonda del server ogni 30 s quando è irraggiungibile.
+- Foto certificate: il server firma con Ed25519 (`server_secrets.photo_sign_key`) un JSON con SHA-256 della foto, GPS, dati del telefono, IP visto dal server, ora di arrivo e differenza tra ora del telefono e ora GPS (avviso oltre 120 s). La firma si ricontrolla a ogni apertura.
 
 ## Installer
 

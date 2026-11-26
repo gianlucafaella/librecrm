@@ -78,7 +78,11 @@ function UserForm({ u, meta, onClose, onSaved }) {
       </div>
       {v.role === 'admin'
         ? <p className="info" style={{ marginTop: 14 }}>L'amministratore ha tutti i permessi, accede sempre con la verifica in due passaggi e può configurare LibreCRM solo da questo server.</p>
-        : <PermissionsEditor meta={meta} value={v.permissions} onChange={(permissions) => setV({ ...v, permissions })} />}
+        : <>
+          <p className="info" style={{ marginTop: 14 }}>Gli utenti non amministratori accedono con nome utente e password, senza verifica in due passaggi.
+            Per un operatore che usa il telefono come terminale di magazzino basta concedere “Magazzino rapido (telefono)” nella colonna Android.</p>
+          <PermissionsEditor meta={meta} value={v.permissions} onChange={(permissions) => setV({ ...v, permissions })} />
+        </>}
       {v.id && (
         <div className="subsection">
           <h4>Sicurezza</h4>

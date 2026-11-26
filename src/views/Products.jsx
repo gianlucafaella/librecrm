@@ -14,6 +14,7 @@ function ProductForm({ product, onClose, onSaved, go }) {
   const [adj, bindAdj, setAdj] = useForm({ quantity: '', reason: '', warehouse_id: 1 });
   const [tr, bindTr, setTr] = useForm({ quantity: '', from_id: 1, to_id: '' });
   const [whs] = useLoad('warehouses.list');
+  const [locs] = useLoad('locations.list');
   const active = (whs || []).filter((w) => w.active);
   const multi = active.length > 1;
   const whSelect = (b) => <select {...b}>{active.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>;
@@ -27,6 +28,7 @@ function ProductForm({ product, onClose, onSaved, go }) {
     if (await confirmDialog(`Eliminare l'articolo "${v.code}"?`)) run(() => call('products.delete', { id: v.id }), 'Articolo eliminato').then((ok) => ok && onSaved());
   };
   const adjust = () => run(() => call('stock.adjust', { product_id: v.id, ...adj }), 'Movimento registrato').then((ok) => { if (ok) { setAdj((a) => ({ ...a, quantity: '', reason: '' })); load(); } });
+  const setLocation = (warehouse_id, location_id) => run(() => call('products.setLocation', { product_id: v.id, warehouse_id, location_id: location_id || null }), 'Ubicazione aggiornata').then((ok) => ok && load());
   const transfer = () => run(() => call('stock.transfer', { product_id: v.id, ...tr }), 'Trasferimento registrato').then((ok) => { if (ok) { setTr((t) => ({ ...t, quantity: '' })); load(); } });
 
   return (
@@ -50,6 +52,16 @@ function ProductForm({ product, onClose, onSaved, go }) {
       {detail && detail.kind === 'stock' && <>
         <div className="section-head"><h2>Giacenza: <span className={detail.stock < detail.min_stock ? 'stock-low' : ''}>{qty(detail.stock)} {detail.unit}</span></h2></div>
         {multi && <div className="stock-chips">{detail.stockBy.map((w) => <Badge key={w.warehouse_id} color={w.stock < 0 ? 'red' : 'gray'}>{w.name}: {qty(w.stock)}</Badge>)}</div>}
+        {(locs || []).length > 0 && (
+          <div className="loc-pick">
+            {detail.stockBy.filter((w) => (locs || []).some((l) => l.warehouse_id === w.warehouse_id)).map((w) => (
+              <Field key={w.warehouse_id} label={`Ubicazione${multi ? ` · ${w.name}` : ''}`}>
+                <select value={w.location_id ?? ''} disabled={!can('products', 'edit')} onChange={(e) => setLocation(w.warehouse_id, e.target.value)}>
+                  <option value="">— nessuna —</option>
+                  {locs.filter((l) => l.warehouse_id === w.warehouse_id && (l.active || l.id === w.location_id)).map((l) => <option key={l.id} value={l.id}>{l.path}</option>)}
+                </select>
+              </Field>))}
+          </div>)}
         {can('products', 'edit') && (
           <div className="row adjust">
             {multi && <Field label="Magazzino">{whSelect(bindAdj('warehouse_id'))}</Field>}

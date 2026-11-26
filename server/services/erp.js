@@ -15,6 +15,21 @@ module.exports = function erpServices(db, log, call) {
     return wid;
   };
 
+  // Ubicazioni a livelli (es. Zona A › Scaffale 3 › Ripiano 2): percorso completo calcolato dai genitori.
+  const MAX_DEPTH = 6;
+  function locationList() {
+    const rows = db.prepare('SELECT * FROM locations ORDER BY warehouse_id, position, name COLLATE NOCASE').all();
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const pathOf = (r) => { const parts = []; for (let x = r, n = 0; x && n <= MAX_DEPTH; x = byId.get(x.parent_id), n++) parts.unshift(x.name); return parts; };
+    return rows.map((r) => { const parts = pathOf(r); return { ...r, path: parts.join(' › '), depth: parts.length }; })
+      .sort((a, b) => a.warehouse_id - b.warehouse_id || a.path.localeCompare(b.path, 'it', { numeric: true }));
+  }
+  const locationOf = db.prepare('SELECT location_id FROM product_locations WHERE product_id=? AND warehouse_id=?');
+  const withLocations = (productId, rows) => {
+    const paths = new Map(locationList().map((l) => [l.id, l.path]));
+    return rows.map((w) => { const l = locationOf.get(productId, w.warehouse_id); return { ...w, location_id: l?.location_id ?? null, location: l ? paths.get(l.location_id) : null }; });
+  };
+
   function productFields(p) {
     const kind = v.oneOf(p.kind || 'stock', 'Tipo', ['stock', 'sale', 'service']);
     return {
@@ -51,7 +66,22 @@ module.exports = function erpServices(db, log, call) {
       const moves = db.prepare(`SELECT m.*, d.type doc_type, u.full_name user_name, w.name warehouse_name FROM stock_moves m
         LEFT JOIN documents d ON d.id=m.document_id LEFT JOIN users u ON u.id=m.user_id LEFT JOIN warehouses w ON w.id=m.warehouse_id
         WHERE m.product_id=? ORDER BY m.date DESC, m.id DESC LIMIT 200`).all(prod.id);
-      return { ...prod, moves, stockBy: stockBy.all(prod.id) };
+      return { ...prod, moves, stockBy: withLocations(prod.id, stockBy.all(prod.id)) };
+    } },
+
+    // Ubicazione predefinita dell'articolo in un magazzino (location_id vuoto = nessuna).
+    'products.setLocation': { perm: 'products.edit', fn: (ctx, p) => {
+      const prod = getProduct.get(v.id(p.product_id, 'Articolo')) || v.fail('Articolo non trovato');
+      if (prod.kind !== 'stock') v.fail('Solo gli articoli di magazzino hanno un\'ubicazione');
+      const wh = warehouse(p.warehouse_id);
+      const loc = v.id(p.location_id, 'Ubicazione', { required: false });
+      if (!loc) { db.prepare('DELETE FROM product_locations WHERE product_id=? AND warehouse_id=?').run(prod.id, wh); return true; }
+      const l = db.prepare('SELECT warehouse_id, active FROM locations WHERE id=?').get(loc) || v.fail('Ubicazione non trovata');
+      if (l.warehouse_id !== wh) v.fail("L'ubicazione appartiene a un altro magazzino");
+      if (!l.active) v.fail("L'ubicazione è disattivata");
+      db.prepare('INSERT INTO product_locations (product_id, warehouse_id, location_id) VALUES (?,?,?) ON CONFLICT(product_id, warehouse_id) DO UPDATE SET location_id=excluded.location_id').run(prod.id, wh, loc);
+      log(ctx.user.id, 'location', 'product', prod.id);
+      return true;
     } },
 
     'products.save': { perm: 'dynamic', fn: (ctx, p) => {
@@ -128,6 +158,43 @@ module.exports = function erpServices(db, log, call) {
       const id = Number(db.prepare('INSERT INTO warehouses (name, active, position) VALUES (?,?,(SELECT COALESCE(MAX(position),0)+1 FROM warehouses))').run(name, active).lastInsertRowid);
       log(ctx.user.id, 'create', 'warehouse', id);
       return { id };
+    } },
+
+    // ---------- Ubicazioni (struttura del magazzino) ----------
+    'locations.list': { self: true, fn: () => locationList() },
+    'locations.save': { admin: true, fn: (ctx, p) => {
+      const name = v.text(p.name, 'Nome ubicazione', { required: true, max: 40 });
+      const active = p.active === false ? 0 : 1;
+      if (p.id) {
+        const id = v.id(p.id, 'Ubicazione');
+        const old = db.prepare('SELECT * FROM locations WHERE id=?').get(id) || v.fail('Ubicazione non trovata');
+        if (db.prepare('SELECT 1 FROM locations WHERE warehouse_id=? AND COALESCE(parent_id,0)=? AND name=? COLLATE NOCASE AND id<>?').get(old.warehouse_id, old.parent_id || 0, name, id)) v.fail('Esiste già un\'ubicazione con questo nome allo stesso livello');
+        db.prepare('UPDATE locations SET name=?, active=? WHERE id=?').run(name, active, id);
+        log(ctx.user.id, 'update', 'location', id);
+        return { id };
+      }
+      const wh = v.id(p.warehouse_id, 'Magazzino');
+      if (!db.prepare('SELECT 1 FROM warehouses WHERE id=?').get(wh)) v.fail('Magazzino non trovato');
+      const parent = v.id(p.parent_id, 'Ubicazione superiore', { required: false });
+      if (parent) {
+        const par = locationList().find((l) => l.id === parent) || v.fail('Ubicazione superiore non trovata');
+        if (par.warehouse_id !== wh) v.fail("L'ubicazione superiore appartiene a un altro magazzino");
+        if (par.depth >= MAX_DEPTH) v.fail(`Massimo ${MAX_DEPTH} livelli`);
+      }
+      if (db.prepare('SELECT 1 FROM locations WHERE warehouse_id=? AND COALESCE(parent_id,0)=? AND name=? COLLATE NOCASE').get(wh, parent || 0, name)) v.fail('Esiste già un\'ubicazione con questo nome allo stesso livello');
+      const id = Number(db.prepare('INSERT INTO locations (warehouse_id, parent_id, name, active, position) VALUES (?,?,?,?,(SELECT COALESCE(MAX(position),0)+1 FROM locations))')
+        .run(wh, parent || null, name, active).lastInsertRowid);
+      log(ctx.user.id, 'create', 'location', id);
+      return { id };
+    } },
+    'locations.delete': { admin: true, fn: (ctx, p) => {
+      const id = v.id(p.id, 'Ubicazione');
+      if (db.prepare('SELECT 1 FROM locations WHERE parent_id=?').get(id)) v.fail('Elimina prima le ubicazioni contenute');
+      const used = db.prepare('SELECT COUNT(*) n FROM product_locations WHERE location_id=?').get(id).n;
+      if (used) v.fail(`Ubicazione assegnata a ${used} ${used === 1 ? 'articolo' : 'articoli'}: cambiala negli articoli o disattivala`);
+      if (!db.prepare('DELETE FROM locations WHERE id=?').run(id).changes) v.fail('Ubicazione non trovata');
+      log(ctx.user.id, 'delete', 'location', id);
+      return true;
     } },
 
     // ---------- Contabilità di base ----------

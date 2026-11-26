@@ -18,7 +18,7 @@ const { qrSvgDataUrl } = require('./qr');
 
 const SESSION_IDLE_MS = 8 * 60 * 60 * 1000;
 const PAIRING_MS = 10 * 60 * 1000;
-const MAX_BODY = 1024 * 1024;
+const MAX_BODY = 16 * 1024 * 1024; // allegati (10 MB) e foto in base64
 const IP_FAIL_LIMIT = 10, IP_FAIL_WINDOW = 5 * 60 * 1000;
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
@@ -129,7 +129,9 @@ function createNetServer({ api, db, tls, onError = () => {}, extraHosts = () => 
       if (token) { api.call('auth.logout', null, s); sessions.delete(token); }
       return send(res, 200, { ok: true, data: true });
     }
-    const r = await api.call(method, msg.payload, s || { userId: null, channel, deviceId: dev.id });
+    const sess = s || { userId: null, channel, deviceId: dev.id };
+    sess.ip = String(ip || '').replace(/^::ffff:/, ''); // registrato con le foto certificate
+    const r = await api.call(method, msg.payload, sess);
     if (/^auth\.(verify2fa|enroll2fa)$/.test(method) && !r.ok) failCount(ip, true);
     return send(res, 200, r);
   }
@@ -163,7 +165,7 @@ function createNetServer({ api, db, tls, onError = () => {}, extraHosts = () => 
         if (server) return resolve(this.status());
         lastError = null;
         const srv = https.createServer({ cert: tls.cert, key: tls.key, minVersion: 'TLSv1.2' }, handler);
-        srv.requestTimeout = 15000;
+        srv.requestTimeout = 60000; // allegati fino a 10 MB anche su reti lente (VPN, telefono)
         srv.once('error', (e) => {
           lastError = e.code === 'EADDRINUSE' ? `La porta ${p} è già usata da un altro programma` : e.message;
           onError('net.listen', e);

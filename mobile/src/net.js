@@ -17,6 +17,8 @@ export const hasToken = () => !!store.get(K_TOKEN);
 
 export class SessionExpired extends Error {}
 export class Unpaired extends Error {}
+// Server non raggiungibile (senza rete o fuori ufficio): l'app lavora con i dati salvati sul telefono.
+export class Offline extends Error {}
 
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 function shortFp(hex) {
@@ -64,7 +66,7 @@ async function post(server, path, body, headers = {}) {
     }
   } catch (e) {
     if (/pin|certific/i.test(e.message || '')) throw new Error('Il certificato del server non corrisponde a quello abbinato: connessione rifiutata.');
-    throw new Error('Impossibile raggiungere il server. Verifica che sia acceso, con l\'accesso dai client attivo, e di essere sulla stessa rete o collegato alla VPN.');
+    throw new Offline('Impossibile raggiungere il server. Verifica che sia acceso, con l\'accesso dai client attivo, e di essere sulla stessa rete o collegato alla VPN.');
   }
   let json;
   try { json = JSON.parse(res.body); } catch { throw new Error('Risposta non valida dal server'); }

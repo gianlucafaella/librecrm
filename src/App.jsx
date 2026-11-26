@@ -19,6 +19,7 @@ import Devices from './views/Devices';
 import Customize from './views/Customize';
 import Settings from './views/Settings';
 import Pos from './views/Pos';
+import Warehouses from './views/Warehouses';
 
 const I = (d) => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
 const DOC_ICON = I('M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5');
@@ -43,6 +44,7 @@ const NAV_END = [
   { id: 'shipments', label: 'Spedizioni', perm: 'shipments', icon: I('M1 3h15v13H1zM16 8h4l3 3v5h-7zM5.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M18.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5') },
   { id: 'pos', label: 'Cassa', perm: 'pos', icon: I('M3 7h18v13H3zM7 7V4h10v3M7 12h4M7 16h2M15 12h2M15 16h2') },
   { id: 'products', label: 'Articoli e servizi', perm: 'products', icon: I('M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8') },
+  { id: 'warehouses', label: 'Magazzini', perm: 'products', icon: I('M3 21V8l9-5 9 5v13M7 21v-8h10v8M7 17h10') },
   { group: 'Postvendita' },
   { id: 'tickets', label: 'Ticket', perm: 'tickets', icon: I('M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4zM13 5v2M13 11v2M13 17v2') },
   { id: 'assets', label: 'Matricole e garanzie', perm: 'assets', icon: I('M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4') },
@@ -105,6 +107,7 @@ export default function App() {
     contacts: <Contacts {...props} />,
     shipments: <Shipments {...props} />,
     products: <Products {...props} />,
+    warehouses: <Warehouses {...props} />,
     pos: <Pos {...props} />,
     accounting: <Accounting {...props} />,
     tickets: <Tickets {...props} />,

@@ -56,6 +56,7 @@ function parseItems(items) {
 // Logo dell'azienda: solo PNG o JPEG (niente SVG, che può contenere script), al massimo 512 KB,
 // salvato come data URL e usato nell'intestazione dei PDF. Si controllano anche i primi byte del file.
 const LOGO_MAX = 512 * 1024;
+const ATTACH_MAX = 10 * 1024 * 1024; // allegati dei documenti
 function companyLogo(x) {
   const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(typeof x === 'string' ? x : '');
   if (!m) v.fail('Logo: usare un\'immagine PNG o JPG');
@@ -140,7 +141,7 @@ module.exports = function salesServices(db, log) {
 
   const children = (id) => db.prepare("SELECT id, type, number, status, total FROM documents WHERE parent_id=? ORDER BY id").all(id);
 
-  return {
+  const methods = {
     'documents.list': { perm: 'dynamic', fn: (ctx, p) => {
       const type = typeOf(p.type).code;
       ctx.need(type, 'view');
@@ -158,7 +159,7 @@ module.exports = function salesServices(db, log) {
       const model = t.model;
       const opportunity = d.opportunity_id ? db.prepare('SELECT id, title FROM opportunities WHERE id=?').get(d.opportunity_id) : null;
       const shipments = model === 'order' ? db.prepare('SELECT * FROM shipments WHERE order_id=? ORDER BY id').all(d.id) : [];
-      return { ...d, type_name: t.name, model, direction: t.direction, fpa_type: t.fpa_type, stock_effect: t.stock_effect, items: getItems.all(d.id), company, parent, children: children(d.id), opportunity, shipments, editable: EDITABLE[model].includes(d.status) };
+      return { ...d, type_name: t.name, model, direction: t.direction, fpa_type: t.fpa_type, stock_effect: t.stock_effect, attachments_allowed: !!t.attachments, items: getItems.all(d.id), company, parent, children: children(d.id), opportunity, shipments, editable: EDITABLE[model].includes(d.status) };
     } },
 
     'documents.save': { perm: 'dynamic', fn: (ctx, p) => {
@@ -281,6 +282,54 @@ module.exports = function salesServices(db, log) {
       return true;
     } },
 
+    // Pagina HTML del documento (stessa del PDF del server): l'app Android la stampa o la salva in PDF.
+    'documents.html': { perm: 'dynamic', fn: (ctx, p) => {
+      const { documentHtml } = require('../../electron/pdf');
+      const doc = methods['documents.get'].fn(ctx, p);
+      const settings = Object.fromEntries(db.prepare('SELECT key, value FROM settings').all().map((r) => [r.key, r.value]));
+      log(ctx.user.id, 'export_pdf', doc.type, doc.id);
+      return { html: documentHtml(doc, settings), filename: `${doc.number.replace(/[^A-Za-z0-9-]+/g, '_')}.pdf` };
+    } },
+
+    // ---------- Allegati dei documenti (ammessi o no dalla causale) ----------
+    'attachments.list': { perm: 'dynamic', fn: (ctx, p) => {
+      const d = visibleDoc(ctx, p.document_id);
+      return db.prepare(`SELECT a.id, a.name, a.mime, a.size, a.created_at, u.full_name user_name FROM attachments a
+        LEFT JOIN users u ON u.id=a.user_id WHERE a.document_id=? ORDER BY a.id`).all(d.id);
+    } },
+
+    'attachments.add': { perm: 'dynamic', fn: (ctx, p) => {
+      const d = visibleDoc(ctx, p.document_id);
+      ctx.need(d.type, 'edit');
+      if (!typeOf(d.type).attachments) v.fail('Questa causale non ammette allegati');
+      const name = v.text(p.name, 'Nome del file', { required: true, max: 200 }).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_');
+      const m = /^data:([\w.+-]+\/[\w.+-]+)?(?:;[^,;]*)*;base64,([A-Za-z0-9+/]*={0,2})$/.exec(typeof p.data === 'string' ? p.data : '');
+      if (!m) v.fail('File non valido');
+      const buf = Buffer.from(m[2], 'base64');
+      if (!buf.length) v.fail('Il file è vuoto');
+      if (buf.length > ATTACH_MAX) v.fail('File troppo grande: massimo 10 MB');
+      if (db.prepare('SELECT COUNT(*) n FROM attachments WHERE document_id=?').get(d.id).n >= 50) v.fail('Massimo 50 allegati per documento');
+      const id = Number(db.prepare('INSERT INTO attachments (document_id, name, mime, size, data, user_id) VALUES (?,?,?,?,?,?)')
+        .run(d.id, name, m[1] || 'application/octet-stream', buf.length, buf, ctx.user.id).lastInsertRowid);
+      log(ctx.user.id, 'attach', d.type, d.id);
+      return { id };
+    } },
+
+    'attachments.get': { perm: 'dynamic', fn: (ctx, p) => {
+      const a = db.prepare('SELECT * FROM attachments WHERE id=?').get(v.id(p.id, 'Allegato')) || v.fail('Allegato non trovato');
+      visibleDoc(ctx, a.document_id);
+      return { id: a.id, name: a.name, mime: a.mime, size: a.size, data: `data:${a.mime};base64,${a.data.toString('base64')}` };
+    } },
+
+    'attachments.delete': { perm: 'dynamic', fn: (ctx, p) => {
+      const a = db.prepare('SELECT id, document_id FROM attachments WHERE id=?').get(v.id(p.id, 'Allegato')) || v.fail('Allegato non trovato');
+      const d = visibleDoc(ctx, a.document_id);
+      ctx.need(d.type, 'edit');
+      db.prepare('DELETE FROM attachments WHERE id=?').run(a.id);
+      log(ctx.user.id, 'detach', d.type, d.id);
+      return true;
+    } },
+
     // ---------- Spedizioni (DDT) collegate agli ordini ----------
     'shipments.list': { perm: 'shipments.view', fn: (ctx) => db.prepare(`SELECT s.*, d.number order_number, c.name company_name
       FROM shipments s JOIN documents d ON d.id=s.order_id JOIN companies c ON c.id=d.company_id
@@ -360,6 +409,7 @@ module.exports = function salesServices(db, log) {
       return true;
     } },
   };
+  return methods;
 };
 
 module.exports.computeTotals = computeTotals;

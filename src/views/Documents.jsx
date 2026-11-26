@@ -3,6 +3,7 @@ import { DOC_STATUS, SDI_STATUS, call, can, docType, eur, fmtDate, parseCustom, 
 import { Badge, CustomFields, Field, Modal, PageHead, Search, Table, confirmDialog, matches, run, toast, toastError, useLoad } from '../ui';
 import { ShipmentForm } from './Shipments';
 import ItemsTable from './Items';
+import Attachments from './Attachments';
 
 const addDays = (d, n) => { const t = new Date(d + 'T12:00:00'); t.setDate(t.getDate() + n); return t.toLocaleDateString('sv-SE'); };
 // Stati, scadenze e regole dipendono dal modello della causale (preventivo, ordine, fattura).
@@ -137,6 +138,7 @@ function DocumentEditor({ type, id, onClose, onChanged, openDoc }) {
           <div className="grand"><span>Totale</span><b>{eur(tot.total)}</b></div>
         </div>
       </div>
+      {id && doc.attachments_allowed && <Attachments documentId={id} canEdit={can(type, 'edit')} />}
       {ship && <ShipmentForm shipment={ship} onClose={() => setShip(null)} onSaved={() => { setShip(null); load(); onChanged(); }} />}
     </Modal>
   );

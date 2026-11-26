@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PRIORITY, TICKET_STATUS, call, can, fmtDate, todayISO } from '../api';
 import { Badge, Field, Modal, PageHead, Search, Table, confirmDialog, matches, run, toastError, useForm, useLoad } from '../ui';
+import PhotoViewer from './Photos';
 
 const hrs = (h) => `${Number(h || 0).toLocaleString('it-IT', { maximumFractionDigits: 2 })} h`;
 const loadIf = (ok, method) => (ok ? call(method) : Promise.resolve([]));
@@ -43,6 +44,7 @@ function TicketEditor({ id, onClose, onChanged }) {
   const [v, setV] = useState(null);
   const [lists, setLists] = useState(null);
   const [interv, setInterv] = useState(null);
+  const [photos, setPhotos] = useState(null);
 
   async function load() {
     try {
@@ -134,8 +136,10 @@ function TicketEditor({ id, onClose, onChanged }) {
             { key: 'description', label: 'Lavoro svolto' },
             { key: 'hours', label: 'Ore', right: true, render: (i) => hrs(i.hours) },
             { key: 'billable', label: '', render: (i) => (i.billable ? <Badge color="amber">da fatturare</Badge> : '') },
+            { key: 'photos', label: 'Foto', render: (i) => (i.photos?.length ? <button className="btn ghost small" onClick={(e) => { e.stopPropagation(); setPhotos(i.photos); }}>📷 {i.photos.length}</button> : '') },
           ]} />
       </>}
+      {photos && <PhotoViewer photos={photos} onClose={() => setPhotos(null)} />}
       {interv && <InterventionForm ticketId={id} item={interv} onClose={() => setInterv(null)} onSaved={() => { setInterv(null); load(); onChanged(); }} />}
     </Modal>
   );

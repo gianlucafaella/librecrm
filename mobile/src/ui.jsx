@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { SessionExpired, Unpaired, call } from './net';
+import { SessionExpired, Unpaired } from './net';
+import { load } from './offline';
 import { fieldsFor } from '../../src/api';
 
 // Notifiche brevi
@@ -28,7 +29,7 @@ export function useLoad(method, payload) {
   const reload = useCallback(() => {
     if (!method) { setLoading(false); return Promise.resolve(); }
     setLoading(true);
-    return call(method, payload).then(setData).catch(handleError).finally(() => setLoading(false));
+    return load(method, payload).then(setData).catch(handleError).finally(() => setLoading(false));
   }, [method, key]); // eslint-disable-line
   useEffect(() => { reload(); }, [reload]);
   return [data, reload, loading];
@@ -73,9 +74,9 @@ export function useForm(initial) {
 }
 
 // Campi personalizzati definiti dall'amministratore (stessa logica del desktop).
-export function CustomFields({ entity, value, onChange }) {
+export function CustomFields({ entity, docType = null, value, onChange }) {
   const set = (id, x) => onChange({ ...value, [id]: x });
-  return fieldsFor(entity).map((f) => {
+  return fieldsFor(entity, docType).map((f) => {
     const val = value?.[f.id] ?? '';
     if (f.kind === 'bool') return <label key={f.id} className="field check"><input type="checkbox" checked={val === true} onChange={(e) => set(f.id, e.target.checked)} /><span>{f.label}</span></label>;
     const label = f.label + (f.required ? ' *' : '');
@@ -86,8 +87,8 @@ export function CustomFields({ entity, value, onChange }) {
 }
 
 // Valori dei campi personalizzati in sola lettura (dettagli).
-export function CustomValues({ entity, value }) {
-  return fieldsFor(entity).filter((f) => value?.[f.id] !== undefined).map((f) => {
+export function CustomValues({ entity, docType = null, value }) {
+  return fieldsFor(entity, docType).filter((f) => value?.[f.id] !== undefined).map((f) => {
     const x = value[f.id];
     return [<dt key={'t' + f.id}>{f.label}</dt>, <dd key={'d' + f.id}>{x === true ? 'Sì' : f.kind === 'date' ? x.split('-').reverse().join('/') : String(x)}</dd>];
   });

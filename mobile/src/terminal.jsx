@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { call } from './net';
-import { Badge, Empty, Field, Segmented, Sheet, run, useLoad } from './ui';
+import { Offline, call } from './net';
+import { submit } from './offline';
+import { Badge, Empty, Field, Segmented, Sheet, matches, run, useLoad } from './ui';
 import { Header, Loading } from './screens';
 
 // Magazzino rapido: il telefono come terminale di magazzino.
@@ -47,14 +48,16 @@ function BarcodeCamera({ onCode, onClose }) {
 }
 
 // Campo codice: Invio (anche dal lettore laser) o fotocamera.
-function CodeInput({ onCode, placeholder = 'Codice a barre o codice articolo' }) {
+// onText riceve il testo mentre si scrive (filtro dell'elenco articoli).
+function CodeInput({ onCode, onText = () => {}, placeholder = 'Codice a barre o codice articolo' }) {
   const [code, setCode] = useState('');
   const [cam, setCam] = useState(false);
   const input = useRef(null);
-  const send = (c) => { const t = String(c).trim(); if (t) onCode(t); setCode(''); input.current?.focus(); };
+  const type = (t) => { setCode(t); onText(t); };
+  const send = (c) => { const t = String(c).trim(); if (t) onCode(t); type(''); input.current?.focus(); };
   return (
     <form className="scan-bar" onSubmit={(e) => { e.preventDefault(); send(code); }}>
-      <input ref={input} value={code} onChange={(e) => setCode(e.target.value)} placeholder={placeholder} autoFocus
+      <input ref={input} value={code} onChange={(e) => type(e.target.value)} placeholder={placeholder} autoFocus
         autoCapitalize="none" autoCorrect="off" enterKeyHint="go" aria-label="Codice" />
       <button type="button" className="btn primary" onClick={() => setCam(true)} aria-label="Fotocamera">📷</button>
       {cam && <BarcodeCamera onClose={() => setCam(false)} onCode={(c) => { setCam(false); send(c); }} />}
@@ -73,29 +76,56 @@ function Moves({ op, whs }) {
   const [prod, setProd] = useState(null);
   const [q, setQ] = useState('');
   const [last, setLast] = useState(null);
-  const lookup = (code) => run(async () => { setProd(await call('terminal.lookup', { code })); setQ(op === 'count' ? '' : '1'); setLast(null); });
+  const [text, setText] = useState('');
+  const [products] = useLoad('terminal.products');
+  const opName = OPS.find((o) => o[0] === op)[1].toLowerCase();
+  // Senza rete l'articolo si trova nell'elenco salvato sul telefono (senza giacenze aggiornate).
+  const lookup = (code) => run(async () => {
+    let p;
+    try { p = await call('terminal.lookup', { code }); } catch (e) {
+      const c = code.toLowerCase();
+      const hit = e instanceof Offline && (products || []).find((x) => x.code.toLowerCase() === c || (x.barcode && x.barcode.toLowerCase() === c));
+      if (!hit) throw e;
+      p = { ...hit, kind: 'stock', stockBy: null };
+    }
+    setProd(p); setQ(op === 'count' ? '' : '1'); setLast(null); setText('');
+  });
   const confirm = () => run(async () => {
-    const r = await call('terminal.move', { op, product_id: prod.id, warehouse_id: wh, to_id: to, quantity: q });
-    setLast(op === 'count' ? `${prod.code}: ${r.delta ? `rettifica ${r.delta > 0 ? '+' : ''}${qty(r.delta)}` : 'giacenza già corretta'}` : `${prod.code}: ${OPS.find((o) => o[0] === op)[1].toLowerCase()} di ${qty(q)} registrato`);
+    const { sent, result: r } = await submit('terminal.move', { op, product_id: prod.id, warehouse_id: wh, to_id: to, quantity: q });
+    if (!sent) setLast(`${prod.code}: ${opName} di ${qty(q)} salvato sul telefono, verrà inviato al ritorno della rete`);
+    else setLast(op === 'count' ? `${prod.code}: ${r.delta ? `rettifica ${r.delta > 0 ? '+' : ''}${qty(r.delta)}` : 'giacenza già corretta'}` : `${prod.code}: ${opName} di ${qty(q)} registrato`);
     setProd(null);
   });
-  const here = prod?.stockBy.find((w) => w.warehouse_id === wh)?.stock ?? 0;
+  const here = prod?.stockBy?.find((w) => w.warehouse_id === wh);
+  const found = !prod && products ? products.filter((x) => matches(x, text)).slice(0, 50) : [];
   return (
     <>
       <WarehousePick list={whs} value={wh} onChange={setWh} label={op === 'transfer' ? 'Da magazzino' : 'Magazzino'} />
       {op === 'transfer' && <WarehousePick list={whs} value={to} onChange={setTo} label="A magazzino" />}
-      <CodeInput onCode={lookup} />
+      <CodeInput onCode={lookup} onText={setText} />
       {last && <div className="scan-ok">✓ {last}</div>}
+      {found.length > 0 && <div className="list pick-list">
+        {found.map((x) => (
+          <div key={x.id} className="row" onClick={() => lookup(x.code)}>
+            <div className="grow"><b>{x.code}</b><small>{x.name}{x.barcode ? ` · ${x.barcode}` : ''}</small></div>
+            <span className="chev">›</span>
+          </div>
+        ))}
+      </div>}
+      {!prod && products && text && !found.length && <Empty>Nessun articolo trovato.</Empty>}
       {prod && (
         <div className="card">
           <h2>{prod.code}</h2>
           <p className="muted">{prod.name}</p>
           {prod.kind !== 'stock' ? <div className="alert">Non è un articolo di magazzino: non ha giacenza.</div> : <>
-            <div className="stock-row">{prod.stockBy.map((w) => <Badge key={w.warehouse_id} color={w.warehouse_id === wh ? 'blue' : 'gray'}>{w.name}: {qty(w.stock)} {prod.unit}</Badge>)}</div>
-            <Field label={op === 'count' ? `Quantità contata (a sistema: ${qty(here)})` : `Quantità (${prod.unit})`}>
+            {prod.stockBy
+              ? <div className="stock-row">{prod.stockBy.map((w) => <Badge key={w.warehouse_id} color={w.warehouse_id === wh ? 'blue' : 'gray'}>{w.name}: {qty(w.stock)} {prod.unit}</Badge>)}</div>
+              : <p className="hint">Senza rete: giacenze non disponibili. Il movimento resta sul telefono e parte al ritorno della connessione.</p>}
+            {here?.location && <p className="location">📍 Ubicazione: <b>{here.location}</b></p>}
+            <Field label={op === 'count' ? `Quantità contata${here ? ` (a sistema: ${qty(here.stock)})` : ''}` : `Quantità (${prod.unit})`}>
               <input type="number" inputMode="decimal" step="any" min="0" value={q} onChange={(e) => setQ(e.target.value)} autoFocus={op === 'count'} />
             </Field>
-            <button className="btn primary block" disabled={q === '' || (op !== 'count' && !(Number(q) > 0))} onClick={confirm}>Conferma {OPS.find((o) => o[0] === op)[1].toLowerCase()}</button>
+            <button className="btn primary block" disabled={q === '' || (op !== 'count' && !(Number(q) > 0))} onClick={confirm}>Conferma {opName}</button>
           </>}
           <button className="btn ghost block" onClick={() => setProd(null)}>Annulla</button>
         </div>

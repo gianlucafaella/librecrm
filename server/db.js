@@ -393,6 +393,53 @@ const MIGRATIONS = [
     UNIQUE (provider, ref)
   );
   `,
+  // 2.1 correzioni: ubicazioni a livelli nei magazzini, allegati dei documenti, foto firmate degli interventi,
+  // operazioni inviate dall'app (anche offline) registrate una sola volta.
+  `
+  CREATE TABLE locations (
+    id INTEGER PRIMARY KEY,
+    warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+    parent_id INTEGER REFERENCES locations(id),
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE UNIQUE INDEX idx_locations_name ON locations(warehouse_id, COALESCE(parent_id, 0), name COLLATE NOCASE);
+  CREATE TABLE product_locations (
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+    location_id INTEGER NOT NULL REFERENCES locations(id),
+    PRIMARY KEY (product_id, warehouse_id)
+  );
+  ALTER TABLE doc_types ADD COLUMN attachments INTEGER NOT NULL DEFAULT 1;
+  CREATE TABLE attachments (
+    id INTEGER PRIMARY KEY,
+    document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL,
+    data BLOB NOT NULL,
+    user_id INTEGER REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX idx_attachments_doc ON attachments(document_id);
+  CREATE TABLE intervention_photos (
+    id INTEGER PRIMARY KEY,
+    intervention_id INTEGER NOT NULL REFERENCES interventions(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    data BLOB NOT NULL,
+    sha256 TEXT NOT NULL,
+    meta TEXT NOT NULL,
+    signature TEXT NOT NULL,
+    received_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_photos_intervention ON intervention_photos(intervention_id);
+  CREATE TABLE sync_ops (
+    uuid TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    method TEXT NOT NULL,
+    result TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  `,
 ];
 
 // key: Buffer di 32 byte (database cifrato SQLCipher, AES-256) oppure null (solo test in memoria).

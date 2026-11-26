@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const MAX_BODY = 1024 * 1024;
+const MAX_BODY = 16 * 1024 * 1024; // allegati dei documenti (10 MB) in base64
 const MAX_UPDATE = 300 * 1024 * 1024; // pacchetto di aggiornamento (solo amministratore, verificato dal server)
 const IDLE_MS = 30 * 60 * 1000;
 const FAIL_WINDOW_MS = 5 * 60 * 1000;

@@ -2,7 +2,11 @@
 // Postvendita: ticket di assistenza e resi (RMA), interventi dei tecnici, matricole con garanzia, contratti di assistenza.
 const v = require('../validate');
 
+const crypto = require('crypto');
+
 const STATUSES = ['open', 'in_progress', 'waiting', 'resolved', 'closed'];
+const PHOTO_MAX = 6 * 1024 * 1024;
+const CLOCK_WARN_S = 120; // differenza tra ora del telefono e ora GPS oltre la quale la foto riporta un avviso
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
 const today = () => new Date().toLocaleDateString('sv-SE');
 
@@ -34,6 +38,60 @@ module.exports = function aftersalesServices(db, log) {
   };
   const companyExists = (id) => db.prepare('SELECT 1 FROM companies WHERE id=?').get(id) || v.fail('Azienda non trovata');
 
+  // Foto certificate: il server firma (Ed25519) l'impronta SHA-256 della foto insieme ai dati del telefono, del GPS
+  // e all'ora in cui l'ha ricevuta. La chiave privata resta nel database cifrato (server_secrets).
+  function photoKey() {
+    let pem = db.prepare("SELECT value FROM server_secrets WHERE key='photo_sign_key'").get()?.value;
+    if (!pem) {
+      pem = crypto.generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' });
+      db.prepare("INSERT INTO server_secrets (key, value) VALUES ('photo_sign_key', ?)").run(pem);
+    }
+    const priv = crypto.createPrivateKey(pem);
+    const pub = crypto.createPublicKey(priv);
+    return { priv, pub, fingerprint: crypto.createHash('sha256').update(pub.export({ type: 'spki', format: 'der' })).digest('hex').slice(0, 16) };
+  }
+  const photosOf = db.prepare('SELECT id, meta FROM intervention_photos WHERE intervention_id=? ORDER BY id');
+  const isoOrNull = (x, label) => {
+    if (x == null || x === '') return null;
+    const d = new Date(typeof x === 'number' ? x : String(x));
+    if (Number.isNaN(d.getTime())) v.fail(`${label}: data non valida`);
+    return d.toISOString();
+  };
+  const num = (x, label, min, max) => (x == null || x === '' ? null : v.number(x, label, { min, max }));
+  function photoMeta(ctx, p, t, interventionId, sha256) {
+    const g = p.gps && typeof p.gps === 'object' ? p.gps : null;
+    const dv = p.device && typeof p.device === 'object' ? p.device : {};
+    const gps = g && g.lat != null ? {
+      lat: num(g.lat, 'Latitudine', -90, 90), lon: num(g.lon, 'Longitudine', -180, 180),
+      accuracy: num(g.accuracy, 'Precisione GPS', 0, 1e6), altitude: num(g.altitude, 'Altitudine', -1e4, 1e5),
+      time: isoOrNull(g.time, 'Ora GPS'), provider: v.text(g.provider, 'Sorgente posizione', { max: 20 }), mock: g.mock === true,
+    } : null;
+    const takenAt = isoOrNull(p.taken_at, 'Ora dello scatto');
+    const skew = gps?.time && takenAt ? Math.round((Date.parse(takenAt) - Date.parse(gps.time)) / 1000) : null;
+    return {
+      v: 1, sha256, ticket: t.number, ticket_id: t.id, intervention_id: interventionId,
+      user: ctx.user.full_name, user_id: ctx.user.id,
+      received_at: new Date().toISOString(), offline: p.offline === true, taken_at: takenAt, clock_skew_s: skew,
+      clock_warning: skew != null && Math.abs(skew) > CLOCK_WARN_S,
+      gps,
+      device: {
+        id: v.text(dv.id, 'ID dispositivo', { max: 64 }), manufacturer: v.text(dv.manufacturer, 'Produttore', { max: 60 }),
+        model: v.text(dv.model, 'Modello', { max: 60 }), os: v.text(dv.os, 'Sistema operativo', { max: 40 }),
+        app: v.text(dv.app, 'Versione app', { max: 20 }), ips: Array.isArray(dv.ips) ? dv.ips.slice(0, 6).map((x) => v.text(x, 'IP', { max: 45 })) : [],
+      },
+      remote_ip: ctx.ip || null,
+    };
+  }
+  const photoValid = (row, pub) => crypto.createHash('sha256').update(row.data).digest('hex') === row.sha256
+    && JSON.parse(row.meta).sha256 === row.sha256
+    && crypto.verify(null, Buffer.from(row.meta), pub, Buffer.from(row.signature, 'base64'));
+  // Intervento indicato direttamente o con il codice dell'operazione registrata dall'app (anche offline).
+  function interventionRef(ctx, p) {
+    if (p.intervention_id) return v.id(p.intervention_id, 'Intervento');
+    const op = db.prepare("SELECT result FROM sync_ops WHERE uuid=? AND user_id=? AND method='interventions.save'").get(String(p.intervention_ref || ''), ctx.user.id);
+    return (op && JSON.parse(op.result).id) || v.fail('Intervento non trovato');
+  }
+
   return {
     // ---------- Ticket ----------
     'tickets.list': { perm: 'tickets.view', fn: (ctx) => db.prepare(`SELECT t.*, c.name company_name, u.full_name owner_name, a.serial,
@@ -53,7 +111,8 @@ module.exports = function aftersalesServices(db, log) {
         product: t.product_id ? db.prepare('SELECT id, code, name, unit FROM products WHERE id=?').get(t.product_id) : null,
         owner_name: db.prepare('SELECT full_name FROM users WHERE id=?').get(t.owner_id).full_name,
         interventions: db.prepare(`SELECT i.*, u.full_name user_name FROM interventions i JOIN users u ON u.id=i.user_id
-          WHERE i.ticket_id=? ORDER BY i.date DESC, i.id DESC`).all(t.id),
+          WHERE i.ticket_id=? ORDER BY i.date DESC, i.id DESC`).all(t.id)
+          .map((i) => ({ ...i, photos: photosOf.all(i.id).map((ph) => ({ id: ph.id, ...JSON.parse(ph.meta) })) })),
       };
     } },
 
@@ -167,9 +226,42 @@ module.exports = function aftersalesServices(db, log) {
       const i = db.prepare('SELECT * FROM interventions WHERE id=?').get(v.id(p.id, 'Intervento')) || v.fail('Intervento non trovato');
       editableTicket(ctx, i.ticket_id);
       if (i.user_id !== ctx.user.id && !ctx.all('tickets')) v.fail('Puoi eliminare solo i tuoi interventi');
+      if (photosOf.get(i.id)) v.fail("L'intervento ha foto certificate: non si può eliminare");
       db.prepare('DELETE FROM interventions WHERE id=?').run(i.id);
       log(ctx.user.id, 'delete', 'intervention', i.id);
       return true;
+    } },
+
+    // Foto certificata di un intervento (dall'app Android): JPEG, dati del telefono e del GPS, firma del server.
+    'interventions.addPhoto': { perm: 'tickets.edit', fn: (ctx, p) => {
+      const iid = interventionRef(ctx, p);
+      const i = db.prepare('SELECT * FROM interventions WHERE id=?').get(iid) || v.fail('Intervento non trovato');
+      const t = editableTicket(ctx, i.ticket_id);
+      if (i.user_id !== ctx.user.id && !ctx.all('tickets')) v.fail('Puoi aggiungere foto solo ai tuoi interventi');
+      const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(typeof p.image === 'string' ? p.image : '');
+      if (!m) v.fail('Foto non valida: serve un\'immagine JPEG');
+      const data = Buffer.from(m[1], 'base64');
+      if (data.length > PHOTO_MAX) v.fail('Foto troppo grande');
+      if (!data.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) v.fail('Il file non è un\'immagine JPEG');
+      if (db.prepare('SELECT COUNT(*) n FROM intervention_photos WHERE intervention_id=?').get(i.id).n >= 30) v.fail('Massimo 30 foto per intervento');
+      const sha256 = crypto.createHash('sha256').update(data).digest('hex');
+      const key = photoKey();
+      const meta = JSON.stringify({ ...photoMeta(ctx, p, t, i.id, sha256), key: key.fingerprint });
+      const signature = crypto.sign(null, Buffer.from(meta), key.priv).toString('base64');
+      const id = Number(db.prepare('INSERT INTO intervention_photos (intervention_id, user_id, data, sha256, meta, signature, received_at) VALUES (?,?,?,?,?,?,?)')
+        .run(i.id, ctx.user.id, data, sha256, meta, signature, JSON.parse(meta).received_at).lastInsertRowid);
+      log(ctx.user.id, 'photo', 'intervention', i.id);
+      return { id, sha256 };
+    } },
+
+    // Foto con dati e verifica: impronta della foto e firma del server ricontrollate a ogni apertura.
+    'interventions.photo': { perm: 'tickets.view', fn: (ctx, p) => {
+      const row = db.prepare('SELECT * FROM intervention_photos WHERE id=?').get(v.id(p.id, 'Foto')) || v.fail('Foto non trovata');
+      const i = db.prepare('SELECT ticket_id FROM interventions WHERE id=?').get(row.intervention_id);
+      visibleTicket(ctx, i.ticket_id);
+      const key = photoKey();
+      return { id: row.id, meta: JSON.parse(row.meta), signature: row.signature, valid: photoValid(row, key.pub), key: key.fingerprint,
+        image: `data:image/jpeg;base64,${row.data.toString('base64')}` };
     } },
 
     // ---------- Matricole e garanzie ----------

@@ -44,7 +44,7 @@ function carryCustom(db, raw, docType) {
 module.exports = function configServices(db, log) {
   const getType = db.prepare('SELECT * FROM doc_types WHERE code=?');
   const nextPos = (table) => db.prepare(`SELECT COALESCE(MAX(position),0)+1 n FROM ${table}`).get().n;
-  const docType = (t) => ({ ...t, converts_to: parseList(t.converts_to), direct: !!t.direct, system: !!t.system, accounting: !!t.accounting });
+  const docType = (t) => ({ ...t, converts_to: parseList(t.converts_to), direct: !!t.direct, system: !!t.system, accounting: !!t.accounting, attachments: !!t.attachments });
 
   return {
     // Serve a tutti gli utenti per disegnare menu, documenti e form.
@@ -86,6 +86,7 @@ module.exports = function configServices(db, log) {
         direction: v.oneOf(p.direction || 'sale', 'Direzione', ['sale', 'purchase']),
         section_id: v.id(p.section_id, 'Sezione'),
         direct: p.direct ? 1 : 0,
+        attachments: p.attachments === false ? 0 : 1,
       };
       if (!/^[A-Z0-9]+$/.test(f.prefix)) v.fail('Prefisso numerazione: solo lettere e numeri');
       if (db.prepare('SELECT 1 FROM doc_types WHERE prefix=? AND code<>?').get(f.prefix, existing?.code || '')) v.fail('Prefisso già usato da un\'altra causale');
@@ -106,8 +107,8 @@ module.exports = function configServices(db, log) {
       for (const c of conv) if (c === code || !getType.get(c)) v.fail('Conversioni: causale non valida');
       if (existing) {
         db.transaction(() => {
-          db.prepare('UPDATE doc_types SET name=?, plural=?, prefix=?, direction=?, section_id=?, direct=?, model=?, converts_to=?, stock_effect=?, accounting=?, fpa_type=? WHERE code=?')
-            .run(f.name, f.plural, f.prefix, f.direction, f.section_id, f.direct, model, JSON.stringify(conv), f.stock_effect, f.accounting, f.fpa_type, code);
+          db.prepare('UPDATE doc_types SET name=?, plural=?, prefix=?, direction=?, section_id=?, direct=?, model=?, converts_to=?, stock_effect=?, accounting=?, fpa_type=?, attachments=? WHERE code=?')
+            .run(f.name, f.plural, f.prefix, f.direction, f.section_id, f.direct, model, JSON.stringify(conv), f.stock_effect, f.accounting, f.fpa_type, f.attachments, code);
           // Effetto sul magazzino cambiato: si rigenerano i movimenti dei documenti già registrati con questa causale.
           if (f.stock_effect !== existing.stock_effect) {
             db.prepare('DELETE FROM stock_moves WHERE document_id IN (SELECT id FROM documents WHERE type=?)').run(code);
@@ -119,8 +120,8 @@ module.exports = function configServices(db, log) {
           }
         })();
       } else {
-        db.prepare('INSERT INTO doc_types (code, name, plural, prefix, direction, section_id, direct, model, converts_to, stock_effect, accounting, fpa_type, position) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-          .run(code, f.name, f.plural, f.prefix, f.direction, f.section_id, f.direct, model, JSON.stringify(conv), f.stock_effect, f.accounting, f.fpa_type, nextPos('doc_types'));
+        db.prepare('INSERT INTO doc_types (code, name, plural, prefix, direction, section_id, direct, model, converts_to, stock_effect, accounting, fpa_type, attachments, position) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+          .run(code, f.name, f.plural, f.prefix, f.direction, f.section_id, f.direct, model, JSON.stringify(conv), f.stock_effect, f.accounting, f.fpa_type, f.attachments, nextPos('doc_types'));
       }
       log(ctx.user.id, existing ? 'update' : 'create', 'doc_type', null);
       return { code };

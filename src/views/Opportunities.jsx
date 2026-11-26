@@ -34,7 +34,7 @@ export function OpportunityForm({ opp, user, onClose, onSaved, go }) {
   }, `${docType(type).name} creato`);
 
   return (
-    <Modal title={v.id ? 'Modifica opportunità' : 'Nuova opportunità'} onClose={onClose} width={720}
+    <Modal title={v.id ? 'Modifica opportunità' : 'Nuova opportunità'} onClose={onClose} width={1000}
       footer={<>
         {v.id && can('opportunities', 'delete') && <button className="btn danger ghost" onClick={remove}>Elimina</button>}
         <span className="spacer" />

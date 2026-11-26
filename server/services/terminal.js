@@ -13,6 +13,10 @@ module.exports = function terminalServices(db, log, internal) {
     FROM document_items i JOIN products p ON p.id=i.product_id AND p.kind='stock' WHERE i.document_id=? GROUP BY p.id ORDER BY MIN(i.position)`).all(id);
 
   return {
+    // Elenco degli articoli di magazzino attivi per la ricerca manuale sul telefono (salvato anche per l'uso offline).
+    'terminal.products': { perm: 'terminal.view', fn: () => db.prepare(`SELECT id, code, barcode, name, unit, category FROM products
+      WHERE kind='stock' AND active=1 ORDER BY code COLLATE NOCASE`).all() },
+
     'terminal.lookup': { perm: 'terminal.view', fn: (ctx, p) => {
       const code = v.text(p.code, 'Codice', { required: true, max: 50 });
       const hit = byCode.get(code, code, code) || v.fail(`Nessun articolo con codice "${code}"`);

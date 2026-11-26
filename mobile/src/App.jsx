@@ -3,10 +3,12 @@ import jsQR from 'jsqr';
 import { can, getConfig, parsePairLink, setConfig, setPerms } from '../../src/api';
 import { call, forget, getPairing, hasToken, login, logout, pair } from './net';
 import { Field, Toasts, handleError } from './ui';
+import { clearAll, clearCache, load, startSync, useSync } from './offline';
 import { Clients, Documents, Home, More, Opportunities, Tickets } from './screens';
 import { Terminal } from './terminal';
 
-// [id, etichetta, icona, visibile?]
+// [id, etichetta, icona, visibile?]. In basso le prime MAIN_TABS visibili; le altre aree sono nella scheda Altro.
+const MAIN_TABS = 4;
 const TABS = [
   ['home', 'Home', 'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z', () => true],
   ['opps', 'Opportunità', 'M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z', () => can('opportunities')],
@@ -14,8 +16,9 @@ const TABS = [
   ['docs', 'Documenti', 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5', () => getConfig().docTypes.some((t) => can(t.code))],
   ['tickets', 'Assistenza', 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z', () => can('tickets')],
   ['stock', 'Magazzino', 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8', () => can('terminal')],
-  ['more', 'Altro', 'M5 12h.01M12 12h.01M19 12h.01', () => true],
 ];
+const MORE = ['more', 'Altro', 'M5 12h.01M12 12h.01M19 12h.01'];
+const Icon = ({ d }) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
 
 function useSubmit() {
   const [busy, setBusy] = useState(false);
@@ -112,6 +115,7 @@ function Login({ server, onDone, onForget }) {
         <div className="logo">L</div>
         <h1>Verifica in due passaggi</h1>
         <p>Inserisci il codice a 6 cifre della tua app di autenticazione.</p>
+        <p className="hint">La verifica è richiesta solo agli amministratori. Per un operatore che usa il telefono come terminale di magazzino crea un utente normale con il permesso “Magazzino rapido (telefono)”: accede con nome utente e password.</p>
         <Field label="Codice"><input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" autoFocus /></Field>
         {error && <div className="alert">{error}</div>}
         <button className="btn primary block" disabled={busy || !code}>{busy ? 'Verifica…' : 'Conferma'}</button>
@@ -137,10 +141,13 @@ export default function App() {
   const [user, setUser] = useState(undefined); // undefined = verifica in corso
   const [tab, setTab] = useState('home');
 
-  const loadStatus = () => call('auth.status').then(async (s) => { setPerms(s.permissions); if (s.user) setConfig(await call('config.get')); setUser(s.user); }).catch((e) => { setUser(null); handleError(e); });
-  const unpair = () => { forget(); setPerms(null); setUser(undefined); setServer(null); };
+  const sync = useSync();
+  // Senza rete l'app riparte dall'ultimo stato salvato sul telefono (utente, permessi, configurazione).
+  const loadStatus = () => load('auth.status').then(async (s) => { setPerms(s.permissions); if (s.user) setConfig(await load('config.get')); startSync(s.user?.id || null); setUser(s.user); }).catch((e) => { setUser(null); handleError(e); });
+  const signedOut = () => { startSync(null); clearCache(); setPerms(null); setUser(null); };
+  const unpair = () => { forget(); startSync(null); clearAll(); setPerms(null); setUser(undefined); setServer(null); };
   useEffect(() => {
-    const expired = () => { setPerms(null); setUser(null); };
+    const expired = () => { startSync(null); setPerms(null); setUser(null); };
     window.addEventListener('crm-expired', expired);
     window.addEventListener('crm-unpaired', unpair);
     return () => { window.removeEventListener('crm-expired', expired); window.removeEventListener('crm-unpaired', unpair); };
@@ -157,9 +164,13 @@ export default function App() {
   else if (!user) content = <Login server={server} onDone={() => { setTab('home'); loadStatus(); }} onForget={unpair} />;
   else {
     const props = { user, go: setTab };
-    const tabs = TABS.filter((t) => t[3]());
+    const visible = TABS.filter((t) => t[3]());
+    const tabs = [...visible.slice(0, MAIN_TABS), MORE];
+    const areas = visible.slice(MAIN_TABS);
+    const current = areas.some((a) => a[0] === tab) ? 'more' : tab;
     content = (
       <div className="app">
+        {!sync.online && <div className="offline-bar">Senza connessione al server · dati salvati sul telefono{sync.queue.length ? ` · ${sync.queue.length} da inviare` : ''}</div>}
         <main>
           {tab === 'home' && <Home {...props} />}
           {tab === 'opps' && <Opportunities {...props} />}
@@ -167,12 +178,12 @@ export default function App() {
           {tab === 'docs' && <Documents {...props} />}
           {tab === 'tickets' && <Tickets {...props} />}
           {tab === 'stock' && <Terminal {...props} />}
-          {tab === 'more' && <More {...props} server={server} onForget={async () => { await logout(); unpair(); }} onLogout={async () => { await logout(); setPerms(null); setUser(null); }} />}
+          {tab === 'more' && <More {...props} areas={areas} server={server} onForget={async () => { await logout(); unpair(); }} onLogout={async () => { await logout(); signedOut(); }} />}
         </main>
         <nav className="tabs">
           {tabs.map(([id, label, d]) => (
-            <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+            <button key={id} className={current === id ? 'on' : ''} onClick={() => setTab(id)}>
+              <Icon d={d} />
               <span>{label}</span>
             </button>
           ))}

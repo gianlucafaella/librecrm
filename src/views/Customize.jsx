@@ -57,6 +57,7 @@ function DocTypeForm({ type, onClose, onSaved }) {
           <select {...bind('fpa_type')} disabled={v.model !== 'invoice' || v.direction !== 'sale'}><option value="">Nessuno</option>{Object.entries(FPA).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         </Field>
         <label className="field check wide"><input type="checkbox" {...bind('direct', 'checkbox')} checked={!!v.direct} /><span>Si può creare direttamente (altrimenti solo convertendo un altro documento)</span></label>
+        <label className="field check wide"><input type="checkbox" {...bind('attachments', 'checkbox')} checked={v.attachments !== false} /><span>Allegati ammessi (file caricati sul singolo documento, massimo 10 MB ciascuno)</span></label>
         {v.model === 'invoice' && <label className="field check wide"><input type="checkbox" {...bind('accounting', 'checkbox')} checked={!!v.accounting} /><span>Va in contabilità (scadenzario e riepilogo IVA)</span></label>}
       </div>
       <div className="field"><span>Si può convertire in</span>
@@ -91,18 +92,6 @@ function FieldForm({ field, onClose, onSaved }) {
         {v.kind === 'select' && <Field label="Voci dell'elenco (una per riga)" wide><textarea rows="4" {...bind('optionsText')} /></Field>}
         {v.kind !== 'bool' && <label className="field check wide"><input type="checkbox" {...bind('required', 'checkbox')} checked={!!v.required} /><span>Obbligatorio</span></label>}
       </div>
-    </Modal>
-  );
-}
-
-function WarehouseForm({ item, onClose, onSaved }) {
-  const [v, bind] = useForm({ active: true, ...item, active: item.active !== 0 });
-  const save = () => run(() => call('warehouses.save', v), 'Magazzino salvato').then((ok) => ok && onSaved());
-  return (
-    <Modal title={v.id ? 'Modifica magazzino' : 'Nuovo magazzino'} onClose={onClose} width={420}
-      footer={<><span className="spacer" /><button className="btn ghost" onClick={onClose}>Annulla</button><button className="btn primary" onClick={save}>Salva</button></>}>
-      <Field label="Nome del magazzino"><input {...bind('name')} autoFocus placeholder="Es. Furgone, Sede di Roma" /></Field>
-      {v.id !== 1 && <label className="field check"><input type="checkbox" {...bind('active', 'checkbox')} checked={!!v.active} /><span>Attivo</span></label>}
     </Modal>
   );
 }
@@ -154,7 +143,7 @@ function SumupForm({ onClose }) {
 
 export default function Customize({ onChanged }) {
   const cfg = getConfig();
-  const [whs, reloadWhs] = useLoad('warehouses.list');
+  const [whs] = useLoad('warehouses.list');
   const [regs, reloadRegs] = useLoad('pos.registersAll');
   const [edit, setEdit] = useState(null); // { kind: 'section'|'type'|'field', item }
   const done = () => { setEdit(null); onChanged(); };
@@ -179,7 +168,7 @@ export default function Customize({ onChanged }) {
           { key: 'model', label: 'Modello', render: (r) => MODELS[r.model] },
           { key: 'direction', label: 'Direzione', render: (r) => (r.direction === 'purchase' ? 'Acquisto' : 'Vendita') },
           { key: 'section', label: 'Sezione', render: (r) => section(r.section_id) },
-          { key: 'effects', label: 'Effetti', render: (r) => [r.stock_effect === 'load' && 'carico', r.stock_effect === 'unload' && 'scarico', r.accounting && 'contabilità', r.fpa_type].filter(Boolean).join(', ') || '—' },
+          { key: 'effects', label: 'Effetti', render: (r) => [r.stock_effect === 'load' && 'carico', r.stock_effect === 'unload' && 'scarico', r.accounting && 'contabilità', r.fpa_type, r.attachments && 'allegati'].filter(Boolean).join(', ') || '—' },
           { key: 'conv', label: 'Converte in', render: (r) => r.converts_to.map(name).join(', ') || '—' },
           { key: 'fields', label: 'Campi propri', render: (r) => cfg.fields.filter((f) => f.doc_type === r.code).map((f) => f.label).join(', ') || '—' },
         ]} />
@@ -191,12 +180,6 @@ export default function Customize({ onChanged }) {
           { key: 'entity', label: 'Scheda', render: (r) => ENTITIES[r.entity] + (r.doc_type ? ` · ${name(r.doc_type)}` : r.entity === 'documents' ? ' · tutte le causali' : '') },
           { key: 'kind', label: 'Tipo', render: (r) => KINDS[r.kind] + (r.kind === 'select' ? ` (${r.options.length} voci)` : '') },
           { key: 'required', label: 'Obbligatorio', render: (r) => (r.required ? 'Sì' : '') },
-        ]} />
-
-      <div className="section-head"><h2>Magazzini</h2><button className="btn" onClick={() => setEdit({ kind: 'warehouse', item: {} })}>+ Nuovo magazzino</button></div>
-      <Table rows={whs} onRow={(r) => setEdit({ kind: 'warehouse', item: r })} empty="Nessun magazzino."
-        columns={[
-          { key: 'name', label: 'Magazzino', render: (r) => <><b>{r.name}</b> {r.id === 1 && <Badge>principale</Badge>} {!r.active && <Badge>disattivato</Badge>}</> },
         ]} />
 
       <div className="section-head"><h2>Casse</h2><div className="actions">
@@ -212,7 +195,6 @@ export default function Customize({ onChanged }) {
 
       {edit?.kind === 'register' && <RegisterForm item={edit.item} whs={whs} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reloadRegs(); }} />}
       {edit?.kind === 'sumup' && <SumupForm onClose={() => setEdit(null)} />}
-      {edit?.kind === 'warehouse' && <WarehouseForm item={edit.item} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reloadWhs(); }} />}
       {edit?.kind === 'section' && <SectionForm section={edit.item} onClose={() => setEdit(null)} onSaved={done} />}
       {edit?.kind === 'type' && <DocTypeForm type={edit.item} onClose={() => setEdit(null)} onSaved={done} />}
       {edit?.kind === 'field' && <FieldForm field={edit.item} onClose={() => setEdit(null)} onSaved={done} />}

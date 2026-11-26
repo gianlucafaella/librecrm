@@ -30,6 +30,30 @@ function createApi(db, { onError = () => {} } = {}) {
     ...require('./sdi')(db, log, internal),
     ...require('./updates')(db, log),
   };
+
+  // Operazioni registrate dall'app Android, anche senza rete: ognuna ha un codice univoco (uuid) generato sul telefono.
+  // Se arriva due volte (rete caduta dopo l'invio) non viene ripetuta: si restituisce il risultato già salvato.
+  const SYNC_METHODS = ['interventions.save', 'interventions.addPhoto', 'terminal.move'];
+  methods['sync.push'] = { self: true, fn: (ctx, p) => {
+    const uuid = String(p.uuid || '');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uuid)) throw new AppError('Operazione non valida');
+    const method = String(p.method || '');
+    if (!SYNC_METHODS.includes(method)) throw new AppError('Operazione non ammessa');
+    const done = db.prepare('SELECT user_id, method, result FROM sync_ops WHERE uuid=?').get(uuid);
+    if (done) {
+      if (done.user_id !== ctx.user.id || done.method !== method) throw new AppError('Operazione non valida');
+      return JSON.parse(done.result);
+    }
+    const m = methods[method];
+    if (m.perm !== 'dynamic') ctx.need(...m.perm.split('.'));
+    const payload = p.payload && typeof p.payload === 'object' ? p.payload : {};
+    return db.transaction(() => {
+      const r = m.fn(ctx, payload);
+      db.prepare('INSERT INTO sync_ops (uuid, user_id, method, result) VALUES (?,?,?,?)').run(uuid, ctx.user.id, method, JSON.stringify(r ?? null));
+      return r;
+    })();
+  } };
+
   for (const [name, m] of Object.entries(methods)) {
     if (!m.public && !m.self && !m.admin && !m.perm) throw new Error(`Metodo senza permesso dichiarato: ${name}`);
   }
@@ -56,7 +80,7 @@ function createApi(db, { onError = () => {} } = {}) {
       const need = (mod, act) => { if (!can(mod, act)) throw new AppError('Non hai i permessi per questa operazione'); };
       if (m.perm && m.perm !== 'dynamic') need(...m.perm.split('.'));
       const ctx = {
-        user, channel, session, can, need, modules,
+        user, channel, session, can, need, modules, ip: session.ip || null,
         all: (mod) => can(mod, 'all'),
         setUser: (u) => { session.userId = u ? u.id : null; session.pending = null; },
       };
