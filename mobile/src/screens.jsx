@@ -517,6 +517,8 @@ function PhotoCamera({ ticketNumber, onPhoto, onClose }) {
   const device = useRef(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  const [shot, setShot] = useState(null); // ultima foto scattata: si continua solo premendo "Scatta un'altra foto"
+  const [count, setCount] = useState(0);
   useEffect(() => {
     let stream = null, stopped = false;
     deviceInfo().then((d) => { device.current = d; }).catch(() => {});
@@ -544,16 +546,46 @@ function PhotoCamera({ ticketNumber, onPhoto, onClose }) {
       gps ? `${gps.lat.toFixed(6)}, ${gps.lon.toFixed(6)}${gps.accuracy != null ? ` ± ${Math.round(gps.accuracy)} m` : ''}${gps.mock ? ' · POSIZIONE SIMULATA' : ''}` : 'Posizione GPS non disponibile',
       [ticketNumber, dev.manufacturer, dev.model].filter(Boolean).join(' · '),
     ]);
-    onPhoto({ image: c.toDataURL('image/jpeg', 0.8), gps, device: dev, taken_at: takenAt });
+    const image = c.toDataURL('image/jpeg', 0.8);
+    onPhoto({ image, gps, device: dev, taken_at: takenAt });
+    setShot(image); setCount((n) => n + 1);
     setBusy('');
     if (!gps) toast('Foto senza posizione: attiva la localizzazione per le prossime', 'error');
   };
   return (
     <div className="scanner">
       <video ref={video} playsInline muted />
-      <p>{error || busy || 'Inquadra e scatta: data, ora e posizione vengono impresse sulla foto.'}</p>
-      <button type="button" className="btn primary block" disabled={!!error || !!busy} onClick={shoot}>Scatta</button>
-      <button type="button" className="btn block" onClick={onClose}>Fine</button>
+      {shot && <img className="shot-preview" src={shot} alt={`Foto ${count}`} />}
+      <p>{error || busy || (shot ? `Foto ${count} salvata nell'intervento.` : 'Inquadra e scatta: data, ora e posizione vengono impresse sulla foto.')}</p>
+      {shot
+        ? <button type="button" className="btn primary block" onClick={() => setShot(null)}>📷 Scatta un'altra foto</button>
+        : <button type="button" className="btn primary block" disabled={!!error || !!busy} onClick={shoot}>Scatta</button>}
+      <button type="button" className="btn block" disabled={!!busy} onClick={onClose}>Fine</button>
+    </div>
+  );
+}
+
+// Foto a schermo intero: quelle appena scattate (immagine già sul telefono) o quelle registrate dal server (per id).
+function PhotoGallery({ photos, start = 0, onClose }) {
+  const [n, setN] = useState(start);
+  const [p, setP] = useState(null);
+  const cur = photos[n];
+  useEffect(() => {
+    if (cur.image) { setP(cur); return; }
+    setP(null);
+    call('interventions.photo', { id: cur.id }).then(setP).catch((e) => { toast(e.message, 'error'); onClose(); });
+  }, [n]); // eslint-disable-line
+  const m = p?.meta;
+  return (
+    <div className="gallery">
+      <div className="gallery-img">{p ? <img src={p.image} alt={`Foto ${n + 1}`} /> : <p>Caricamento…</p>}</div>
+      <p><b>Foto {n + 1} di {photos.length}</b>{m ? <><br />{stampTime(m.gps?.time || m.taken_at)}{m.gps ? ` · ${m.gps.lat.toFixed(5)}, ${m.gps.lon.toFixed(5)}` : ' · senza posizione'}<br />
+        <span className={p.valid ? 'sig-ok' : 'sig-ko'}>{p.valid ? '✓ Firma valida' : '✗ Firma NON valida'}</span></> : null}</p>
+      <div className="gallery-nav">
+        <button type="button" className="btn" disabled={n === 0} onClick={() => setN(n - 1)}>‹ Precedente</button>
+        <button type="button" className="btn" disabled={n === photos.length - 1} onClick={() => setN(n + 1)}>Successiva ›</button>
+      </div>
+      <button type="button" className="btn primary block" onClick={onClose}>Chiudi</button>
     </div>
   );
 }
@@ -563,6 +595,7 @@ function InterventionForm({ ticket, onClose, onSaved }) {
   const [v, bind] = useForm({ date: todayISO(), hours: 1, description: '', billable: false });
   const [photos, setPhotos] = useState([]);
   const [cam, setCam] = useState(false);
+  const [view, setView] = useState(null);
   const save = () => run(async () => {
     const r = await submit('interventions.save', { ...v, ticket_id: ticket.id });
     let sent = r.sent;
@@ -583,12 +616,13 @@ function InterventionForm({ ticket, onClose, onSaved }) {
       <div className="thumbs">
         {photos.map((p, n) => (
           <div key={n} className="thumb">
-            <img src={p.image} alt={`Foto ${n + 1}`} />
+            <img src={p.image} alt={`Foto ${n + 1}`} onClick={() => setView(n)} />
             <button className="icon" onClick={() => setPhotos(photos.filter((_, i) => i !== n))} aria-label={`Togli foto ${n + 1}`}>✕</button>
           </div>
         ))}
       </div>
       {cam && <PhotoCamera ticketNumber={ticket.number} onPhoto={(p) => setPhotos((l) => [...l, p])} onClose={() => setCam(false)} />}
+      {view != null && <PhotoGallery photos={photos} start={view} onClose={() => setView(null)} />}
     </Sheet>
   );
 }
@@ -596,6 +630,7 @@ function InterventionForm({ ticket, onClose, onSaved }) {
 function TicketDetail({ id, onClose, onChanged }) {
   const [t, reload] = useLoad('tickets.get', { id });
   const [mode, setMode] = useState(null); // 'edit' | 'intervention'
+  const [gallery, setGallery] = useState(null);
   const { queue } = useSync();
   const waiting = queue.filter((x) => x.method === 'interventions.save' && x.payload.ticket_id === id);
   const waitingPhotos = (uuid) => queue.filter((x) => x.method === 'interventions.addPhoto' && x.payload.intervention_ref === uuid).length;
@@ -638,11 +673,13 @@ function TicketDetail({ id, onClose, onChanged }) {
           ))}
           {t.interventions.map((i) => (
             <div key={i.id} className="row">
-              <div className="grow"><b>{fmtDate(i.date)} · {i.user_name}</b><small>{i.description}</small></div>
-              <div className="r"><b>{hrs(i.hours)}</b>{i.photos?.length ? <small>📷 {i.photos.length}</small> : null}{i.billable ? <small>da fatturare</small> : null}</div>
+              <div className="grow"><b>{fmtDate(i.date)} · {i.user_name}</b><small>{i.description}</small>
+                {i.photos?.length ? <button type="button" className="btn small photo-btn" onClick={() => setGallery(i.photos)}>📷 Vedi foto ({i.photos.length})</button> : null}</div>
+              <div className="r"><b>{hrs(i.hours)}</b>{i.billable ? <small>da fatturare</small> : null}</div>
             </div>
           ))}
         </div>
+        {gallery && <PhotoGallery photos={gallery} onClose={() => setGallery(null)} />}
       </>}
     </Sheet>
   );

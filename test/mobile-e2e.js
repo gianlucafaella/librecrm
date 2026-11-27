@@ -172,14 +172,24 @@ app.whenReady().then(async () => {
       if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = fake; else Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: fake } }); true`);
     await t(`__click('📷 Scatta foto')`); await sleep(1200);
     await t(`__click('Scatta')`); await sleep(800);
+    check(await t(`return !!document.querySelector('.shot-preview') && ![...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Scatta')`),
+      'Dopo lo scatto: anteprima e niente scatto continuo');
+    await t(`__click("📷 Scatta un'altra foto")`); await sleep(300);
+    await t(`__click('Scatta')`); await sleep(800);
     await t(`__click('Fine')`); await sleep(300);
-    check(await t(`return document.querySelectorAll('.thumb img').length === 1`), 'Foto scattata e mostrata nel modulo');
+    check(await t(`return document.querySelectorAll('.thumb img').length === 2`), 'Due foto scattate (seconda col tasto) e mostrate nel modulo');
+    await t(`document.querySelector('.thumb img').click()`); await sleep(300);
+    check(await t(`return !!document.querySelector('.gallery img') && document.querySelector('.gallery').textContent.includes('Foto 1 di 2')`), 'Foto visibile a schermo intero dal modulo');
+    await t(`__click('Chiudi')`); await sleep(200);
     await t(`[...document.querySelectorAll('button')].filter((b) => /Salva/.test(b.textContent)).pop().click()`); await sleep(1500);
     const fromTech = api.call('tickets.get', { id: tk }).data;
     check(fromTech.interventions.length === 1 && fromTech.interventions[0].hours === 1.5 && fromTech.status === 'in_progress', 'Intervento registrato dal telefono');
     const ph = fromTech.interventions[0]?.photos?.[0] && api.call('interventions.photo', { id: fromTech.interventions[0].photos[0].id }).data;
     check(ph && ph.valid && ph.meta.gps.lat === 45.464211 && ph.meta.device.model === 'T1' && ph.meta.device.id === 'a1b2c3d4e5f60718' && ph.meta.offline === false && !ph.meta.clock_warning,
       'Foto certificata: firma valida, GPS e dati del telefono registrati');
+    await t(`__click('📷 Vedi foto (2)')`); await sleep(1000);
+    check(await t(`return !!document.querySelector('.gallery img') && document.querySelector('.gallery').textContent.includes('Firma valida')`), "Foto dell'intervento visibili dall'app");
+    await t(`__click('Chiudi')`); await sleep(200);
     // Senza rete: l'intervento resta in coda sul telefono e parte al ritorno del server (una sola volta)
     await net.stop();
     await t(`__click('+ Intervento')`); await sleep(400);

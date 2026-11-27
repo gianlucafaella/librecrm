@@ -5,11 +5,11 @@
    ```
    git clone <indirizzo del repository> && cd crm && npm ci
    ```
-2. Apri la cartella con Claude Code: il file `CLAUDE.md` gli spiega architettura, regole e comandi.
+2. Leggi `docs/TECNICO.md`: architettura, regole e comandi.
 3. Verifica che tutto funzioni prima di cambiare qualcosa: `npm test` e `npm run e2e`.
 
 ## 2. Fare una modifica
-- Descrivi a Claude Code cosa vuoi ottenere (es. "aggiungi il campo PEC ai contatti"). Chiedigli di aggiungere un test.
+- Fai la modifica (es. "aggiungi il campo PEC ai contatti") e aggiungi un test in `test/`.
 - Avvia l'app con `npm start` per provarla.
 - Ripeti `npm test` e `npm run e2e`: devono passare tutti.
 - Aumenta la versione in `package.json` (es. da `2.0.0` a `2.0.1`): gli aggiornamenti accettano solo versioni più recenti.

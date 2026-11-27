@@ -6,11 +6,12 @@ import { saveDataUrl } from './Attachments';
 const dt = (s) => (s ? new Date(s).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'medium' }) : '—');
 const coord = (g) => (g ? `${g.lat.toFixed(6)}, ${g.lon.toFixed(6)}${g.accuracy != null ? ` (± ${Math.round(g.accuracy)} m)` : ''}` : 'non disponibile');
 
-// Foto certificate di un intervento: immagine, dati registrati dal server e verifica della firma a ogni apertura.
+// Foto certificate di un intervento: anteprime di tutte le foto, immagine scelta, dati registrati dal server e verifica della firma.
 export default function PhotoViewer({ photos, onClose }) {
   const [n, setN] = useState(0);
-  const [p, setP] = useState(null);
-  useEffect(() => { setP(null); run(async () => setP(await call('interventions.photo', { id: photos[n].id }))); }, [n]); // eslint-disable-line
+  const [all, setAll] = useState([]);
+  useEffect(() => { run(async () => setAll(await Promise.all(photos.map((ph) => call('interventions.photo', { id: ph.id }))))); }, []); // eslint-disable-line
+  const p = all[n];
   const m = p?.meta;
   return (
     <Modal title={`Foto certificata ${n + 1} di ${photos.length}`} onClose={onClose} width={860}
@@ -22,6 +23,10 @@ export default function PhotoViewer({ photos, onClose }) {
         <button className="btn primary" onClick={onClose}>Chiudi</button>
       </>}>
       {!p ? <p className="muted">Caricamento…</p> : <>
+        <div className="photo-strip">
+          {all.map((x, k) => <button key={x.id} type="button" className={k === n ? 'on' : ''} onClick={() => setN(k)} title={`Foto ${k + 1}`}>
+            <img src={x.image} alt={`Anteprima foto ${k + 1}`} /></button>)}
+        </div>
         <img className="photo-full" src={p.image} alt={`Foto ${p.id}`} />
         <p className={p.valid ? 'sig-ok' : 'sig-ko'}>{p.valid
           ? `✓ Firma valida: foto e dati non modificati dopo la ricezione (chiave del server ${p.key})`

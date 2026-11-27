@@ -136,7 +136,7 @@ function TicketEditor({ id, onClose, onChanged }) {
             { key: 'description', label: 'Lavoro svolto' },
             { key: 'hours', label: 'Ore', right: true, render: (i) => hrs(i.hours) },
             { key: 'billable', label: '', render: (i) => (i.billable ? <Badge color="amber">da fatturare</Badge> : '') },
-            { key: 'photos', label: 'Foto', render: (i) => (i.photos?.length ? <button className="btn ghost small" onClick={(e) => { e.stopPropagation(); setPhotos(i.photos); }}>📷 {i.photos.length}</button> : '') },
+            { key: 'photos', label: 'Foto', render: (i) => (i.photos?.length ? <button className="btn small" onClick={(e) => { e.stopPropagation(); setPhotos(i.photos); }}>📷 Vedi foto ({i.photos.length})</button> : '') },
           ]} />
       </>}
       {photos && <PhotoViewer photos={photos} onClose={() => setPhotos(null)} />}
