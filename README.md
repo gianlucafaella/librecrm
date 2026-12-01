@@ -22,10 +22,10 @@ I file si scaricano dalla pagina **Releases** del repository.
 
 | Programma | Per chi | File |
 |---|---|---|
-| **LibreCRM Server** (Windows) | Il PC che custodisce i dati. Contiene anche l'interfaccia completa e l'area di configurazione. | `LibreCRM-Server-Setup-2.1.0.exe` |
+| **LibreCRM Server** (Windows) | Il PC che custodisce i dati. Contiene anche l'interfaccia completa e l'area di configurazione. | `LibreCRM-Server-Setup-2.2.0.exe` |
 | **LibreCRM Server** (Linux) | In alternativa: un server Linux con Docker, configurato da una console web locale. | `docker compose up -d` ([guida](docs/DOCKER.md)) |
-| **LibreCRM Client** | Gli altri PC Windows dell'ufficio. Non salva dati in locale. | `LibreCRM-Client-Setup-2.1.0.exe` |
-| **App Android** | Telefoni (Android 7 o superiore). | `LibreCRM-Android-2.1.0.apk` |
+| **LibreCRM Client** | Gli altri PC Windows dell'ufficio. Non salva dati in locale. | `LibreCRM-Client-Setup-2.2.0.exe` |
+| **App Android** | Telefoni (Android 7 o superiore). | `LibreCRM-Android-2.2.0.apk` |
 
 ## Sicurezza
 
@@ -40,7 +40,7 @@ I file si scaricano dalla pagina **Releases** del repository.
 
 ### 1. Server (un solo PC)
 
-1. Esegui `LibreCRM-Server-Setup-2.1.0.exe`. Windows chiede i permessi di amministratore: il programma va in `C:\Program Files\LibreCRM Server`.
+1. Esegui `LibreCRM-Server-Setup-2.2.0.exe`. Windows chiede i permessi di amministratore: il programma va in `C:\Program Files\LibreCRM Server`.
 2. Al primo avvio scegli **dove salvare i dati** (es. `D:\LibreCRM-Dati`).
 3. **Salva la chiave di recupero** che compare (stampala o scrivila su carta, lontano dal PC). Viene mostrata solo questa volta.
 4. Crea l'account amministratore, poi attiva la 2FA: inquadra il QR code con l'app di autenticazione e inserisci il codice.
@@ -60,11 +60,11 @@ Per ogni dispositivo: **Genera codice** (tipo *PC client* o *Telefono*). Compaio
 
 ### 3. Client Windows
 
-Installa `LibreCRM-Client-Setup-2.1.0.exe`, aprilo e incolla il link (oppure inserisci indirizzo, impronta e codice). Poi accedi con il tuo utente.
+Installa `LibreCRM-Client-Setup-2.2.0.exe`, aprilo e incolla il link (oppure inserisci indirizzo, impronta e codice). Poi accedi con il tuo utente.
 
 ### 4. App Android
 
-Copia `LibreCRM-Android-2.1.0.apk` sul telefono e installalo (Android chiederà di consentire l'installazione da questa fonte). Apri **LibreCRM**, tocca **Scansiona QR** e inquadra il QR sullo schermo del server (oppure inserisci i dati a mano).
+Copia `LibreCRM-Android-2.2.0.apk` sul telefono e installalo (Android chiederà di consentire l'installazione da questa fonte). Apri **LibreCRM**, tocca **Scansiona QR** e inquadra il QR sullo schermo del server (oppure inserisci i dati a mano).
 
 **Da fuori ufficio:** non aprire la porta sul router. Usa una VPN (Tailscale o Headscale): vedi [docs/RETE-REMOTA.md](docs/RETE-REMOTA.md). I dispositivi abbinati con il QR conoscono sia l'indirizzo dell'ufficio sia quello VPN e passano da uno all'altro da soli.
 
@@ -100,6 +100,26 @@ Ogni causale può anche:
 
 Una nuova causale non è visibile agli utenti finché non gliela concedi in **Utenti e permessi** (PC e app Android separati).
 
+## Funzioni estese (2.2)
+
+Sul server, nel menu **Funzioni estese** (solo amministratore):
+
+- **Aree:** spegni le parti del programma che non usi (es. *Cassa*, *Ticket*, *Opportunità*). Spariscono da menu, permessi, app Android e API per tutti gli utenti; i dati restano e tornano visibili riattivandole.
+- **API e webhook:** crea una **chiave API** per ogni software aziendale da collegare (gestionale, e-commerce, BI), scegliendo le aree e le azioni consentite, gli IP ammessi, il limite di richieste al minuto e la scadenza. Le API REST sono sulla stessa porta HTTPS dei client: `https://<server>:<porta>/api/v1/<area>` (descrizione completa in `/api/v1/openapi.json`, autenticazione `Authorization: Bearer <chiave>`). I **webhook** avvisano un altro software quando si crea, modifica o elimina qualcosa, con firma HMAC-SHA256 e nuovi tentativi automatici. Ogni chiamata e ogni consegna è nel registro.
+- **Modelli di stampa:** un designer visuale (trascina e ridimensiona) per disegnare il PDF di preventivi, ordini, fatture e di ogni altra causale: testi con campi del documento e del cliente, logo e immagini, tabella righe con le colonne scelte, totali, linee e riquadri. Il modello attivo vale per server, client e app Android.
+
+### Database
+
+Al primo avvio del server scegli dove salvare i dati:
+
+- **Database cifrato** su questo PC (SQLite cifrato, come nelle versioni precedenti: nessuna installazione);
+- **server SQL esistente:** PostgreSQL (12 o successivo), MySQL 8 / MariaDB 10.5 o successivi, Microsoft SQL Server 2017 o successivo. Inserisci indirizzo, database, utente e password e premi **Prova connessione**: le tabelle si creano da sole;
+- **installa PostgreSQL su questo server** (Windows): LibreCRM scarica l'installer ufficiale di PostgreSQL 17, ne verifica la firma digitale e lo installa con un database dedicato.
+
+Chi usa già LibreCRM può spostare i dati in **Impostazioni → Database → Sposta i dati su un server database…**: i dati vengono copiati e verificati, il database cifrato resta come copia. Con un server SQL esterno i backup sono quelli del server database (es. `pg_dump`).
+
+Su Linux: `sh install.sh` chiede quale database usare (cifrato, PostgreSQL nel container, server esterno) e prepara `.env`; in alternativa imposta `LIBRECRM_DB_URL` (vedi [docs/DOCKER.md](docs/DOCKER.md)). Per spostare i dati di un server Linux esistente: `docker compose run --rm librecrm node server/migrate-db.js`.
+
 ## Magazzino, acquisti e contabilità
 
 - **Articoli e servizi:** un'unica anagrafica con tre tipi: *articoli di magazzino* (con giacenza), *articoli di vendita* (senza gestione dello stock) e *servizi*. Tutti e tre si usano nelle righe di qualsiasi documento; ognuno ha codice, codice a barre, categoria, prezzo, costo e IVA. Solo gli articoli di magazzino hanno la scorta minima. La giacenza viene dai movimenti dei documenti e dalle rettifiche manuali. Nei documenti scegli l'articolo dalla riga: descrizione, prezzo (o costo negli acquisti) e IVA si compilano da soli.
@@ -131,6 +151,8 @@ Una nuova causale non è visibile agli utenti finché non gliela concedi in **Ut
 ## Aggiornamento
 
 Chiudi LibreCRM ed esegui il nuovo installer sopra quello esistente. All'avvio il database si aggiorna da solo (migrazioni incrementali), dopo un backup.
+
+In alternativa, dal server già installato: **Impostazioni → Aggiornamenti** con il pacchetto firmato `LibreCRM-Server-Update-2.2.0-windows.exe` (o `-linux.zip` per Docker). Il pacchetto 2.2.0 aggiunge le Funzioni estese a un server 2.1 esistente senza reinstallare.
 
 ## Sviluppo
 

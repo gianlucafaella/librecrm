@@ -20,6 +20,8 @@ crm.zip
 data/
 secrets/
 headscale-data/
+postgres-data/
+database.json
 # Chiave privata di firma degli aggiornamenti: MAI nel repository
 update-signing/
 *.pem

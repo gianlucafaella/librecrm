@@ -7,7 +7,7 @@ module.exports = function erpServices(db, log, call) {
   const stockOf = 'COALESCE((SELECT SUM(quantity) FROM stock_moves WHERE product_id=p.id),0)';
   const getProduct = db.prepare(`SELECT p.*, ${stockOf} stock FROM products p WHERE id=?`);
   const stockBy = db.prepare(`SELECT w.id warehouse_id, w.name, COALESCE(SUM(m.quantity),0) stock FROM warehouses w
-    LEFT JOIN stock_moves m ON m.warehouse_id=w.id AND m.product_id=? GROUP BY w.id HAVING w.active=1 OR stock<>0 ORDER BY w.position, w.name`);
+    LEFT JOIN stock_moves m ON m.warehouse_id=w.id AND m.product_id=? GROUP BY w.id, w.name, w.active, w.position HAVING w.active=1 OR COALESCE(SUM(m.quantity),0)<>0 ORDER BY w.position, w.name`);
   // Magazzino attivo (predefinito: principale).
   const warehouse = (id) => {
     const wid = id ? v.id(id, 'Magazzino') : 1;
@@ -218,7 +218,7 @@ module.exports = function erpServices(db, log, call) {
       const to = v.date(p.to, 'Al', { required: true });
       if (from > to) v.fail('Periodo non valido');
       const rows = db.prepare(`SELECT direction, SUM(subtotal) subtotal, SUM(vat_total) vat_total, SUM(total) total, COUNT(*) n
-        FROM (${duesSql} AND d.date BETWEEN ? AND ?) GROUP BY direction`).all(from, to);
+        FROM (${duesSql} AND d.date BETWEEN ? AND ?) x GROUP BY direction`).all(from, to);
       const get = (dir) => rows.find((r) => r.direction === dir) || { subtotal: 0, vat_total: 0, total: 0, n: 0 };
       const sale = get('sale'), purchase = get('purchase');
       const r2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;

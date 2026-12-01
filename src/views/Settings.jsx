@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { call, system } from '../api';
 import { Field, PageHead, run, toast, useForm } from '../ui';
+import { DatabaseSettings } from './Database';
 
 function CompanySettings() {
   const [v, bind, setV] = useForm(null);
@@ -161,6 +162,7 @@ export default function Settings({ adminArea }) {
       <div className="stack">
         <ChangePassword />
         {adminArea && <CompanySettings />}
+        {adminArea && <DatabaseSettings />}
         {adminArea && <SdiSettings />}
         {adminArea && <UpdateSettings />}
       </div>

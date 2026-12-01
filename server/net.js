@@ -47,6 +47,7 @@ function createNetServer({ api, db, tls, onError = () => {}, extraHosts = () => 
   const hostList = () => serverHosts(extraHosts(), autoHosts);
   const sessions = new Map(); // token → { userId, channel, deviceId, last, pending }
   const pairings = new Map(); // sha256(codice) → { kind, name, createdBy, expires }
+  const rest = require('./restapi').createRestApi({ api, db, onError });
   const ipFails = new Map(); // ip → [timestamp]
   const seen = new Map(); // deviceId → ultimo aggiornamento di last_seen
   const fp = fingerprint(tls.cert);
@@ -139,6 +140,7 @@ function createNetServer({ api, db, tls, onError = () => {}, extraHosts = () => 
   function handler(req, res) {
     try {
       if (req.headers.origin) return send(res, 403, { ok: false, error: 'Origine non ammessa' });
+      if (/^\/api\/v1(\/|$)/.test(req.url)) return rest.handle(req, res); // API REST per altri software (chiavi API)
       if (req.method !== 'POST' || !['/api', '/pair'].includes(req.url)) return send(res, 404, { ok: false, error: 'Non trovato' });
       let body = '', size = 0;
       req.on('data', (c) => { size += c.length; if (size > MAX_BODY) req.destroy(); else body += c; });

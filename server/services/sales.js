@@ -159,7 +159,8 @@ module.exports = function salesServices(db, log) {
       const model = t.model;
       const opportunity = d.opportunity_id ? db.prepare('SELECT id, title FROM opportunities WHERE id=?').get(d.opportunity_id) : null;
       const shipments = model === 'order' ? db.prepare('SELECT * FROM shipments WHERE order_id=? ORDER BY id').all(d.id) : [];
-      return { ...d, type_name: t.name, model, direction: t.direction, fpa_type: t.fpa_type, stock_effect: t.stock_effect, attachments_allowed: !!t.attachments, items: getItems.all(d.id), company, parent, children: children(d.id), opportunity, shipments, editable: EDITABLE[model].includes(d.status) };
+      const tpl = db.prepare("SELECT layout FROM report_templates WHERE is_default=1 AND area IN (?, '*') ORDER BY CASE WHEN area='*' THEN 1 ELSE 0 END LIMIT 1").get(d.type);
+      return { ...d, ...(tpl ? { print_template: JSON.parse(tpl.layout) } : {}), type_name: t.name, model, direction: t.direction, fpa_type: t.fpa_type, stock_effect: t.stock_effect, attachments_allowed: !!t.attachments, items: getItems.all(d.id), company, parent, children: children(d.id), opportunity, shipments, editable: EDITABLE[model].includes(d.status) };
     } },
 
     'documents.save': { perm: 'dynamic', fn: (ctx, p) => {

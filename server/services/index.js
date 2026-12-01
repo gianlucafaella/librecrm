@@ -1,6 +1,7 @@
 'use strict';
 const { AppError } = require('../validate');
 const perms = require('../permissions');
+const webhooks = require('../webhooks');
 
 // Unico punto d'ingresso per tutte le chiamate (finestra del server, client Windows, app Android).
 // Gestisce sessione, controllo permessi e traduzione degli errori.
@@ -29,6 +30,7 @@ function createApi(db, { onError = () => {} } = {}) {
     ...require('./pos')(db, log),
     ...require('./sdi')(db, log, internal),
     ...require('./updates')(db, log),
+    ...require('./extended')(db, log, () => describe()),
   };
 
   // Operazioni registrate dall'app Android, anche senza rete: ognuna ha un codice univoco (uuid) generato sul telefono.
@@ -68,7 +70,9 @@ function createApi(db, { onError = () => {} } = {}) {
       if (!m) throw new AppError('Operazione non disponibile');
       const channel = session.channel || 'server';
       // L'utente viene riletto ad ogni chiamata: ruoli, permessi e disattivazioni hanno effetto immediato.
-      let user = session.userId ? loadUser.get(session.userId) : null;
+      // Le chiamate delle API REST arrivano con un utente "virtuale" costruito dalla chiave API (server/restapi.js).
+      let user = session.apiUser || (session.userId ? loadUser.get(session.userId) : null);
+      if (session.apiUser && !webhooks.apiAllowed(name, m)) throw new AppError('Operazione non disponibile tramite API');
       if (user && !user.active) { session.userId = null; user = null; }
       if (!m.public && !user) throw new AppError('Sessione scaduta: effettua di nuovo l\'accesso');
       if (m.admin && (user.role !== 'admin' || channel !== 'server')) {
@@ -87,11 +91,17 @@ function createApi(db, { onError = () => {} } = {}) {
       const p = payload && typeof payload === 'object' ? payload : {};
       const data = m.fn(ctx, p);
       // Metodi che parlano con dispositivi in rete (registratore, POS): restituiscono una Promise.
-      if (data && typeof data.then === 'function') return data.then((d) => ({ ok: true, data: d }), (e) => fail(name, e));
+      if (data && typeof data.then === 'function') return data.then((d) => { notify(name, m, p, d); return { ok: true, data: d }; }, (e) => fail(name, e));
+      notify(name, m, p, data);
       return { ok: true, data };
     } catch (e) {
       return fail(name, e);
     }
+  }
+
+  // Webhook: le modifiche riuscite vengono messe in coda per i webhook che le hanno sottoscritte.
+  function notify(name, m, p, data) {
+    try { webhooks.enqueue(db, name, m, p, data); } catch (e) { onError('webhooks', e); }
   }
 
   function fail(name, e) {
@@ -102,7 +112,10 @@ function createApi(db, { onError = () => {} } = {}) {
     return { ok: false, error: 'Errore imprevisto. Dettagli salvati nel file di log.' };
   }
 
-  return { call, currentUserId: () => desktopSession.userId, desktopSession };
+  // Elenco dei metodi (documentazione delle API e scelta degli eventi dei webhook).
+  const describe = () => Object.entries(methods).map(([name, m]) => ({ name, perm: m.perm || null, self: !!m.self, admin: !!m.admin, public: !!m.public }));
+
+  return { call, describe, currentUserId: () => desktopSession.userId, desktopSession };
 }
 
 module.exports = { createApi };

@@ -93,6 +93,16 @@ app.whenReady().then(async () => {
   try {
     await connect();
     await sleep(300);
+    await step('Primo avvio: scelta del database', async () => {
+      await expectText('Dove salvare i dati');
+      await t(`document.querySelectorAll('.choice input')[1].click()`);
+      await expectText('Prova connessione');
+      await expectText('Installa PostgreSQL su questo server');
+      await t(`document.querySelectorAll('.choice input')[0].click()`);
+      await shot('00-scelta-database');
+      await t(`__t.click('Usa il database cifrato')`);
+      await sleep(800);
+    });
     await step('Primo avvio: chiave di recupero del database cifrato', async () => {
       await expectText('Benvenuto in LibreCRM');
       const key = await t(`return document.querySelector('.recovery-key code').textContent`);
@@ -343,6 +353,26 @@ app.whenReady().then(async () => {
       await t(`__t.setEl(document.querySelector('select[aria-label="Filtro stato"]'), 'all')`); await sleep(300);
       await expectText('Chiuso');
     });
+    await step('Funzioni estese: chiave API, modello di stampa, aree', async () => {
+      await t(`__t.click('Funzioni estese', '.nav-item')`); await sleep(400);
+      await t(`__t.click('API e webhook')`); await sleep(400);
+      await t(`__t.click('Nuova chiave')`); await sleep(400);
+      await t(`__t.set('Nome (software che la usa)','Gestionale E2E')`);
+      await t(`__t.click('Crea chiave')`); await sleep(600);
+      await expectText('Chiave API creata');
+      await t(`__t.click('Ho salvato il valore')`); await sleep(300);
+      await expectText('Gestionale E2E');
+      await t(`__t.click('Modelli di stampa')`); await sleep(400);
+      await t(`__t.click('Nuovo modello')`); await sleep(500);
+      if (await t(`return document.querySelectorAll('.rd-block').length`) < 5) throw new Error('Designer senza blocchi iniziali');
+      await t(`__t.set('Nome','Preventivo E2E')`);
+      await t(`__t.click('Salva modello')`); await sleep(600);
+      await expectText('Modello salvato');
+      await shot('15-designer-stampa');
+      await t(`document.querySelectorAll('.modal [aria-label="Chiudi"]').forEach((b) => b.click())`); await sleep(400);
+      await expectText('Preventivo E2E');
+    });
+    await shot('15-funzioni-estese');
     const errors = await evaluate('[...document.querySelectorAll(".toast.error")].map((e) => e.textContent).join(" | ")');
     console.log(`\nE2E completato: ${results.filter((r) => r[0] === 'OK').length}/${results.length} passi OK, errori a video: ${errors}`);
     exitCode = results.every((r) => r[0] === 'OK') && !errors ? 0 : 1;

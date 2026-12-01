@@ -2,6 +2,7 @@
 #   mkdir -p data secrets && sudo chown 1000:1000 data secrets
 #   docker compose up -d --build
 # Headscale (VPN self-hosted, facoltativo): docker compose --profile headscale up -d
+# PostgreSQL sullo stesso server (facoltativo): docker compose --profile postgres up -d  (oppure ./install.sh)
 # Guida completa: docs/DOCKER.md
 name: librecrm
 
@@ -13,6 +14,12 @@ services:
     environment:
       LIBRECRM_HOSTS: ${LIBRECRM_HOSTS:?Imposta LIBRECRM_HOSTS nel file .env}
       LIBRECRM_PORT: ${LIBRECRM_PORT:-8787}
+      # Vuoto = database cifrato in ./data. Altrimenti postgres://, mysql:// o mssql:// (vedi .env.example)
+      LIBRECRM_DB_URL: ${LIBRECRM_DB_URL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
     ports:
       # Accesso di client e telefoni (HTTPS con pinning). Su un VPS imposta LIBRECRM_BIND all'IP Tailscale.
       - "${LIBRECRM_BIND:-0.0.0.0}:${LIBRECRM_PORT:-8787}:${LIBRECRM_PORT:-8787}"
@@ -21,6 +28,23 @@ services:
     volumes:
       - ./data:/data        # database cifrato, backup, configurazione
       - ./secrets:/secrets  # chiave del database: tienila separata dai backup dei dati
+
+  postgres:
+    image: docker.io/library/postgres:17
+    profiles: [postgres]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: librecrm
+      POSTGRES_USER: librecrm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Imposta POSTGRES_PASSWORD nel file .env}
+    # Nessuna porta pubblicata: raggiungibile solo da LibreCRM sulla rete interna di Docker.
+    volumes:
+      - ./postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U librecrm -d librecrm"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   headscale:
     image: docker.io/headscale/headscale:0.29.8

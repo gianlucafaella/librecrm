@@ -32,7 +32,8 @@ async function loadOrCreateKey(dir, dbFile, { protect, unprotect }) {
     } catch { /* file protetto da un altro utente o da un altro PC */ }
     return { key: null, reason: 'La chiave del database non è leggibile su questo PC o con questo utente.' };
   }
-  if (fs.existsSync(dbFile)) return { key: null, reason: 'Il file della chiave del database non è presente.' };
+  // Anche con un server database esterno la chiave serve (protegge la password in database.json).
+  if (fs.existsSync(dbFile) || fs.existsSync(path.join(path.dirname(dbFile), 'database.json'))) return { key: null, reason: 'Il file della chiave del database non è presente.' };
   const key = crypto.randomBytes(32);
   await saveKey(dir, key, protect);
   return { key, created: true };

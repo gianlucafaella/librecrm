@@ -1,4 +1,4 @@
-# Documentazione tecnica — LibreCRM 2.0
+# Documentazione tecnica — LibreCRM 2.2
 
 ## Stack
 
@@ -223,6 +223,20 @@ Guida per l'utente: [DOCKER.md](DOCKER.md).
 - Uso offline (`mobile/src/offline.js`, IndexedDB): le letture di campo e magazzino (`auth.status`, `config.get`, aziende, contatti, articoli, ticket, magazzini, ubicazioni) sono salvate e servite senza rete; interventi, foto e movimenti del terminale passano da `sync.push` con un uuid (tabella `sync_ops`), quindi un invio ripetuto non duplica. Le foto in coda puntano all'intervento con `intervention_ref` (uuid dell'intervento). Sonda del server ogni 30 s quando è irraggiungibile.
 - Foto certificate: il server firma con Ed25519 (`server_secrets.photo_sign_key`) un JSON con SHA-256 della foto, GPS, dati del telefono, IP visto dal server, ora di arrivo e differenza tra ora del telefono e ora GPS (avviso oltre 120 s). La firma si ricontrolla a ogni apertura.
 
+## Funzioni estese (2.2)
+
+**Database esterni** (`server/dbx/`). Il codice dei servizi resta sincrono (API di better-sqlite3): `ExternalDatabase` espone `prepare/get/all/run/exec/transaction/pragma` e inoltra ogni query a un worker (`worker.js`, driver `pg`, `mysql2`, `tedious`) aspettando la risposta con `SharedArrayBuffer` + `Atomics.wait` + `receiveMessageOnPort`. `sql.js` traduce il dialetto SQLite usato dai servizi (segnaposto, `INSERT OR IGNORE/REPLACE`, `ON CONFLICT`, `CURRENT_TIMESTAMP` come testo UTC, `date('now','localtime')`, `group_concat`, `COLLATE NOCASE`, `LIMIT` per MSSQL, colonne riservate, `RETURNING id`/`OUTPUT INSERTED.id`). Lo schema non è scritto due volte: si applicano le migrazioni a un SQLite in memoria e se ne leggono tabelle, colonne, indici e chiavi esterne; `syncSchema` crea ciò che manca e copia i dati iniziali delle migrazioni nuove (versione in `librecrm_meta`). PostgreSQL usa una collation ICU non deterministica `nocase`; MySQL `sql_mode` con `PIPES_AS_CONCAT`; nelle transazioni PostgreSQL ogni istruzione ha un savepoint (un errore gestito non invalida la transazione). Configurazione: `database.json` nella cartella dati (password cifrata AES-256-GCM con la chiave del database) oppure `LIBRECRM_DB_URL` (Linux). Scelta al primo avvio: `server/dbsetup.js` + `src/views/Database.jsx`; installazione di PostgreSQL su Windows: `electron/pginstall.js` (installer EDB, firma Authenticode verificata, modalità unattended, elevazione UAC). Spostamento dei dati: `dbsetup.migrate` (Windows) e `server/migrate-db.js` (Linux), con verifica del numero di righe.
+
+**Aree disattivabili** (`server/permissions.js`): chiave `disabled_areas` in `settings`; `effective()` restituisce tutto falso per i moduli spenti (anche all'amministratore), quindi spariscono da menu, app, permessi e API. `companies` è sempre attiva.
+
+**API REST** (`server/restapi.js`, montata in `server/net.js` su `/api/v1/`). Chiavi `lcrm_<prefisso 8 hex>_<segreto 48 hex>`, salvate come sha256 (`api_keys`), confronto a tempo costante. Ogni chiave è un utente virtuale con ruolo `sales` e permessi = aree della chiave; i record creati risultano dell'amministratore che l'ha creata. Esclusi sempre i metodi `admin`, `public` e `self` (tranne `config.get`, `dashboard.summary`): `webhooks.apiAllowed`. Limite per minuto, IP/CIDR ammessi, scadenza, registro `api_log` (ultime 20.000 chiamate). Rotte REST mappate su `<area>.list/get/save/delete` più `POST /api/v1/call/<metodo>`; `GET /api/v1/openapi.json` generato da `api.describe()`.
+
+**Webhook** (`server/webhooks.js`). Dopo ogni chiamata riuscita il dispatcher accoda gli eventi `<area>.created|updated|deleted` in `webhook_deliveries`; un timer (5 s) li invia in POST JSON con `X-LibreCRM-Event` e `X-LibreCRM-Signature: sha256=<HMAC del corpo>`; tentativi dopo 1 min, 5 min, 30 min, 2 h, 6 h, poi `failed` (riprovabile dalla UI). Consegne più vecchie di 30 giorni eliminate.
+
+**Modelli di stampa** (`electron/reports.js`, tabella `report_templates`). Layout JSON di blocchi in millimetri su A4 (`text`, `image`, `items`, `totals`, `line`, `box`), validato da `cleanLayout`; testi con segnaposto `{{doc.*}}`, `{{customer.*}}`, `{{company.*}}` sempre escapati. I blocchi sotto la tabella righe sono in un livello che la segue (più pagine). `documents.get` aggiunge `print_template` (modello attivo della causale, altrimenti quello per tutti i documenti) e `documentHtml` lo usa: stesso risultato su server, client, console Linux e Android. Designer: `src/views/ReportDesigner.jsx`.
+
+Migrazione 14: `api_keys`, `api_log`, `webhooks`, `webhook_deliveries`, `report_templates`.
+
 ## Installer
 
 - Server: `package.json → build` (`eu.librecrm.server`, perMachine, `asarUnpack` di better-sqlite3-multiple-ciphers). `npm run dist:server`.
@@ -230,7 +244,7 @@ Guida per l'utente: [DOCKER.md](DOCKER.md).
 
 ## Variabili d'ambiente
 
-`LIBRECRM_DATA_DIR` (cartella dati, salta la domanda del primo avvio), `LIBRECRM_NET_HOST` (indirizzo di ascolto, predefinito `0.0.0.0`; i test usano `127.0.0.1`).
+`LIBRECRM_DATA_DIR` (cartella dati, salta la domanda del primo avvio), `LIBRECRM_NET_HOST` (indirizzo di ascolto, predefinito `0.0.0.0`; i test usano `127.0.0.1`), `LIBRECRM_DB_URL` (database esterno, es. `postgres://utente:password@host:5432/librecrm`, `mysql://…`, `mssql://…`), `LIBRECRM_TEST_DB` (esegue `npm test` su un server SQL: ogni test usa uno schema/database temporaneo).
 
 ## Test (26/11/2026, 2.1 blocchi G e H)
 
@@ -246,6 +260,10 @@ Guida per l'utente: [DOCKER.md](DOCKER.md).
 Smoke test delle app impacchettate: il server installabile crea il database cifrato, la chiave protetta e il backup, senza errori nel log. Il client installabile si avvia. APK: `BUILD SUCCESSFUL`, firma v2 valida, `usesCleartextTraffic=false`, plugin PinnedHttp presente nel DEX. Release 2.0.0 ricompilata il 26/11/2026: gli installer contengono `LICENSE`, `NOTICE` e `THIRD-PARTY-LICENSES.txt`; somme in `release/SHA256SUMS.txt`.
 
 **Non verificato:** l'immagine Docker (qui manca Docker): il server headless è stato provato con la stessa struttura di file dell'immagine e con la console aperta in un browser (configurazione iniziale, 2FA, Rete e dispositivi con QR). Il plugin Java `PinnedHttpPlugin` (compreso il nuovo `NOT_SENT`) e la scansione con la fotocamera non sono stati eseguiti su un telefono o emulatore (non disponibili su questo PC). Il test mobile usa un equivalente Node del plugin con la stessa interfaccia; il QR viene passato come testo. Non verificati nemmeno Tailscale e Headscale reali: la VPN è simulata con un secondo indirizzo di loopback.
+
+## Test 2.2 (01/12/2026)
+
+`npm test` 68/68 con SQLite cifrato; 71/71 con `LIBRECRM_TEST_DB` su PostgreSQL 17.12 e su MariaDB 11.4 (comprende traduzione SQL, schema, migrazione da SQLite, aggiornamento dello schema, riavvio da `database.json`, aree, API REST via HTTPS reale, webhook con ricevitore locale, modelli di stampa). `npm run e2e`: e2e 35/35 (passo *Funzioni estese*: chiave API e modello di stampa dal designer), `dbserver-e2e.js choose` (primo avvio su PostgreSQL) e `migrate` (spostamento su MariaDB). **Non verificati:** Microsoft SQL Server (codice scritto, nessuna istanza disponibile per i test) e l'installazione automatica di PostgreSQL su Windows (richiede l'elevazione UAC).
 
 ## Limitazioni note
 

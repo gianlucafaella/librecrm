@@ -1,7 +1,7 @@
 {
   "name": "librecrm",
   "productName": "LibreCRM Server",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "LibreCRM: CRM/ERP open source con server, client Windows e app Android. Database cifrato, 2FA, permessi per utente.",
   "main": "electron/main.js",
   "author": "LibreCRM contributors",
@@ -12,7 +12,7 @@
     "start": "npm run build:ui && electron .",
     "start:client": "npm run build:ui && electron electron/client.js",
     "test": "node scripts/run-tests.js",
-    "e2e": "npm run build:ui && electron test/e2e.js && electron test/client-e2e.js && electron test/mobile-e2e.js && electron test/datadir-e2e.js && electron test/unlock-e2e.js",
+    "e2e": "npm run build:ui && electron test/e2e.js && electron test/client-e2e.js && electron test/mobile-e2e.js && electron test/datadir-e2e.js && electron test/unlock-e2e.js && electron test/dbserver-e2e.js choose && electron test/dbserver-e2e.js migrate",
     "dist:server": "npm run build:ui && electron-builder --win nsis",
     "dist:client": "npm run build:ui && electron-builder --win nsis --config electron-builder.client.json",
     "dist": "npm run dist:server && npm run dist:client",
@@ -61,9 +61,12 @@
     "exceljs": "^4.4.0",
     "jsqr": "^1.4.0",
     "jszip": "^3.10.1",
+    "mysql2": "^3.26.0",
+    "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tedious": "^20.4.3"
   },
   "devDependencies": {
     "@capacitor/android": "^8.6.2",

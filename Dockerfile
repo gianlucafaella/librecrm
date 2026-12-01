@@ -28,7 +28,7 @@ ENV NODE_ENV=production \
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json LICENSE NOTICE THIRD-PARTY-LICENSES.txt ./
 COPY server ./server
-COPY electron/pdf.js electron/datadir.js ./electron/
+COPY electron/pdf.js electron/reports.js electron/datadir.js ./electron/
 COPY --from=ui /app/dist ./dist
 RUN mkdir -p /data /secrets && chown node:node /data /secrets
 USER node

@@ -12,6 +12,7 @@
     "electron/window.js",
     "electron/pinned.js",
     "electron/pdf.js",
+    "electron/reports.js",
     "electron/preload.js",
     "electron/icon.png",
     "dist/**",

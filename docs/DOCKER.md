@@ -19,8 +19,31 @@ docker compose up -d --build
 docker compose logs -f librecrm # attendi "Console amministratore: http://localhost:8788"
 ```
 
+Installazione guidata (stessi passi, con la scelta del database): `sh install.sh`.
+
 - `data/` contiene il database cifrato, i backup (uno a ogni avvio, conservati gli ultimi 10) e la configurazione.
 - `secrets/` contiene la **chiave del database**. Tienila separata: chi copia `data/` senza `secrets/` non può leggere i dati.
+
+### Database su un server (PostgreSQL, MySQL/MariaDB, SQL Server)
+
+Il predefinito è il database cifrato in `data/`. In alternativa, nel file `.env`:
+
+- **PostgreSQL accanto a LibreCRM** (container ufficiale `postgres:17`, nessuna porta pubblicata):
+  ```
+  POSTGRES_PASSWORD=<password lunga e casuale>
+  LIBRECRM_DB_URL=postgres://librecrm:<stessa password>@postgres:5432/librecrm
+  COMPOSE_PROFILES=postgres
+  ```
+- **Server database esistente:** `LIBRECRM_DB_URL=postgres://...`, `mysql://...` (anche MariaDB) o `mssql://utente:password@host:1433/database`, con `?ssl=true` per la connessione cifrata. Il database deve essere vuoto e dedicato: le tabelle vengono create al primo avvio.
+- **Dati già presenti nel database cifrato:** imposta `LIBRECRM_DB_URL`, poi
+  ```bash
+  docker compose stop librecrm
+  docker compose run --rm librecrm node server/migrate-db.js
+  docker compose up -d
+  ```
+  I conteggi di ogni tabella vengono verificati; il database cifrato resta in `data/` come copia.
+
+Con un server database i backup si fanno con i suoi strumenti (`docker compose exec postgres pg_dump -U librecrm librecrm > backup.sql`).
 
 ## 2. Configurazione iniziale (console)
 

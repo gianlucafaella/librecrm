@@ -8,8 +8,16 @@ const v = require('./validate');
 const ACTIONS = ['view', 'create', 'edit', 'delete'];
 const CHANNELS = ['desktop', 'mobile'];
 
+// Aree disattivate dall'amministratore (Funzioni estese → Aree): spente per tutti, dati conservati.
+const REQUIRED_AREAS = ['companies'];
+function disabledAreas(db) {
+  const row = db.prepare("SELECT value FROM settings WHERE key='disabled_areas'").get();
+  try { return new Set(row ? JSON.parse(row.value) : []); } catch { return new Set(); }
+}
+
 function loadModules(db) {
   const types = db.prepare('SELECT code, plural FROM doc_types ORDER BY position, plural').all();
+  const off = disabledAreas(db);
   return [
     { id: 'companies', label: 'Aziende', owned: false },
     { id: 'contacts', label: 'Contatti', owned: false },
@@ -23,7 +31,7 @@ function loadModules(db) {
     { id: 'contracts', label: 'Contratti di assistenza', owned: false },
     { id: 'terminal', label: 'Magazzino rapido (telefono)', owned: false },
     { id: 'pos', label: 'Cassa', owned: false },
-  ];
+  ].map((m) => ({ ...m, disabled: off.has(m.id) }));
 }
 
 const set = (view, create, edit, del, all = false) => ({ view, create, edit, delete: del, all });
@@ -77,10 +85,13 @@ const channelSet = (channel) => (channel === 'mobile' ? 'mobile' : 'desktop');
 // Permessi effettivi dell'utente sul canale ('server' | 'desktop' | 'mobile').
 function effective(user, channel, modules) {
   if (!user) return null;
+  const none = { view: false, create: false, edit: false, delete: false, all: false };
   if (user.role === 'admin') {
-    return Object.fromEntries(modules.map((m) => [m.id, { view: true, create: true, edit: true, delete: true, all: true }]));
+    return Object.fromEntries(modules.map((m) => [m.id, m.disabled ? none : { view: true, create: true, edit: true, delete: true, all: true }]));
   }
-  return parse(user, modules)[channelSet(channel)];
+  const eff = parse(user, modules)[channelSet(channel)];
+  for (const m of modules) if (m.disabled) eff[m.id] = none;
+  return eff;
 }
 
-module.exports = { ACTIONS, CHANNELS, loadModules, defaultPermissions, normalize, effective };
+module.exports = { ACTIONS, CHANNELS, REQUIRED_AREAS, loadModules, defaultPermissions, normalize, effective };

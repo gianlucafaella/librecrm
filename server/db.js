@@ -1,4 +1,7 @@
 'use strict';
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 const Database = require('better-sqlite3-multiple-ciphers');
 
 // Migrazioni incrementali: aggiungere nuove voci in coda, mai modificare quelle esistenti.
@@ -440,10 +443,108 @@ const MIGRATIONS = [
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
   `,
+  // 14 — Funzioni estese: chiavi API, registro chiamate, webhook con coda di consegna, modelli di report PDF.
+  `
+  CREATE TABLE api_keys (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    prefix TEXT NOT NULL UNIQUE,
+    key_hash TEXT NOT NULL,
+    scopes TEXT NOT NULL DEFAULT '{}',
+    ip_allow TEXT,
+    rate_limit INTEGER NOT NULL DEFAULT 120,
+    expires_at TEXT,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_by INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_used_at TEXT
+  );
+  CREATE TABLE api_log (
+    id INTEGER PRIMARY KEY,
+    key_id INTEGER REFERENCES api_keys(id) ON DELETE CASCADE,
+    method TEXT NOT NULL,
+    route TEXT NOT NULL,
+    status INTEGER NOT NULL,
+    ip TEXT,
+    ms INTEGER,
+    at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX idx_api_log_key ON api_log(key_id);
+  CREATE TABLE webhooks (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    secret TEXT NOT NULL,
+    events TEXT NOT NULL DEFAULT '[]',
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE webhook_deliveries (
+    id INTEGER PRIMARY KEY,
+    webhook_id INTEGER NOT NULL REFERENCES webhooks(id) ON DELETE CASCADE,
+    event TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_at INTEGER NOT NULL DEFAULT 0,
+    response_code INTEGER,
+    error TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    delivered_at TEXT
+  );
+  CREATE INDEX idx_deliveries_status ON webhook_deliveries(status, next_at);
+  CREATE TABLE report_templates (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    area TEXT NOT NULL,
+    layout TEXT NOT NULL,
+    is_default INTEGER NOT NULL DEFAULT 0,
+    created_by INTEGER REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX idx_reports_area ON report_templates(area);
+  `,
 ];
+
+// Database esterno (PostgreSQL, MySQL/MariaDB, SQL Server): file database.json nella cartella dati, con la
+// password cifrata con la chiave del database. Nei test LIBRECRM_TEST_DB sostituisce i database in memoria.
+const DB_CONFIG = 'database.json';
+function externalConfig(file, key) {
+  if (file === ':memory:') return process.env.LIBRECRM_TEST_DB ? { cfg: { url: process.env.LIBRECRM_TEST_DB }, isolate: true } : null;
+  if (process.env.LIBRECRM_DB_URL) return { cfg: { url: process.env.LIBRECRM_DB_URL }, isolate: false }; // Linux/Docker
+  const f = path.join(path.dirname(file), DB_CONFIG);
+  if (!fs.existsSync(f)) return null;
+  const cfg = JSON.parse(fs.readFileSync(f, 'utf8'));
+  if (!cfg.engine || cfg.engine === 'sqlite') return null;
+  if (!key) throw new Error('Chiave del database errata o file danneggiato');
+  return { cfg: { ...cfg, password: cfg.password ? openSecret(cfg.password, key) : '' }, isolate: false };
+}
+
+// AES-256-GCM con la chiave del database (la stessa protetta da DPAPI / chiave di recupero).
+function sealSecret(text, key) {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const data = Buffer.concat([c.update(String(text), 'utf8'), c.final()]);
+  return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), data: data.toString('base64') };
+}
+function openSecret(s, key) {
+  try {
+    const d = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(s.iv, 'base64'));
+    d.setAuthTag(Buffer.from(s.tag, 'base64'));
+    return Buffer.concat([d.update(Buffer.from(s.data, 'base64')), d.final()]).toString('utf8');
+  } catch { throw new Error('Chiave del database errata o file danneggiato'); }
+}
 
 // key: Buffer di 32 byte (database cifrato SQLCipher, AES-256) oppure null (solo test in memoria).
 function openDatabase(file, key = null) {
+  const ext = externalConfig(file, key);
+  if (ext) return require('./dbx').openExternal(ext.cfg, { isolate: ext.isolate });
+  return openSqlite(file, key);
+}
+
+// upTo: numero di migrazioni da applicare (il database di riferimento per gli schemi esterni).
+function openSqlite(file, key = null, upTo = MIGRATIONS.length) {
   const db = new Database(file);
   if (key) {
     db.pragma("cipher='sqlcipher'");
@@ -461,7 +562,7 @@ function openDatabase(file, key = null) {
   // Migrazioni con le chiavi esterne disattivate (necessario per ricostruire tabelle), poi verifica d'integrità.
   db.pragma('foreign_keys = OFF');
   const current = db.pragma('user_version', { simple: true });
-  for (let v = current; v < MIGRATIONS.length; v++) {
+  for (let v = current; v < upTo; v++) {
     db.transaction(() => {
       db.exec(MIGRATIONS[v]);
       if (db.pragma('foreign_key_check').length) throw new Error(`Migrazione ${v + 1}: riferimenti non validi`);
@@ -477,4 +578,4 @@ function copyDatabase(db, file) {
   db.prepare('VACUUM INTO ?').run(file);
 }
 
-module.exports = { openDatabase, copyDatabase, MIGRATIONS };
+module.exports = { openDatabase, openSqlite, copyDatabase, MIGRATIONS, DB_CONFIG, sealSecret, openSecret };

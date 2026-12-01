@@ -9,6 +9,8 @@ const num = (n) => new Intl.NumberFormat('it-IT', { maximumFractionDigits: 4 }).
 const dt = (s) => (s ? s.split('-').reverse().join('/') : '');
 
 function documentHtml(doc, s) {
+  // Modello disegnato in Funzioni estese → Modelli di stampa (electron/reports.js)
+  if (doc.print_template) return require('./reports').renderReport(doc.print_template, doc, s);
   const c = doc.company || {};
   const rows = doc.items.map((i) => {
     const net = Math.round(i.quantity * i.unit_price * (1 - i.discount / 100) * 100) / 100;

@@ -10,6 +10,8 @@
 //   LIBRECRM_CONSOLE_HOST  indirizzo della console (predefinito 127.0.0.1; in Docker 0.0.0.0, pubblicata solo su 127.0.0.1)
 //   LIBRECRM_HOSTS         indirizzi con cui i dispositivi raggiungono il server (IP della LAN, IP/nome Tailscale), separati da virgola
 //   LIBRECRM_AUTO_HOSTS    0 = non aggiungere gli IP della macchina (in Docker sono quelli interni del container)
+//   LIBRECRM_DB_URL        server database al posto del database cifrato, es. postgres://utente:password@host:5432/librecrm
+//                          (anche mysql:// e mssql://). Dati esistenti: node server/migrate-db.js
 const fs = require('fs');
 const path = require('path');
 const { openDatabase, copyDatabase } = require('./db');
@@ -49,6 +51,7 @@ async function saveKey(key) {
 }
 
 function backup(db) {
+  if (db.external) return null; // server database: backup con gli strumenti del server (pg_dump, mysqldump…)
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
   const file = path.join(BACKUP_DIR, `librecrm-${new Date().toISOString().replace(/[:.]/g, '-')}.db`);
   copyDatabase(db, file);
@@ -76,6 +79,7 @@ async function main() {
       extraHosts: () => [...ENV_HOSTS, ...cfgHosts()], autoHosts: env.LIBRECRM_AUTO_HOSTS !== '0',
     });
     await net.start(PORT, '0.0.0.0');
+    require('./webhooks').startWorker(db, { onError: logError });
     core = { db, api, net, key };
     log(`Accesso dai client su HTTPS porta ${PORT}. Impronta del certificato: ${net.status().shortFingerprint}`);
   }
@@ -117,7 +121,8 @@ async function main() {
       if (!user) return { ok: false, error: 'Sessione scaduta' };
       if (action === 'xml') return core.api.call('documents.fatturapa', { id: payload && payload.id }, session);
       if (user.role !== 'admin') return { ok: false, error: 'Operazione riservata agli amministratori' };
-      if (action === 'backup') return { ok: true, data: backup(core.db) };
+      if (action === 'backup') return core.db.external ? { ok: false, error: 'Con un server database i backup si fanno con gli strumenti del server (es. pg_dump, mysqldump)' } : { ok: true, data: backup(core.db) };
+      if (action === 'dbInfo') return { ok: true, data: { ...require('./dbsetup').describe(DATA_DIR, core.db), headless: true } };
       if (action === 'info') return { ok: true, data: { dataDir: DATA_DIR, version: VERSION, headless: true, network: netInfo() } };
       if (action === 'updateCheck') {
         if (!process.env.LIBRECRM_BOOT) return { ok: false, error: 'Aggiornamenti disponibili solo avviando il server con server/boot.js (immagine Docker)' };

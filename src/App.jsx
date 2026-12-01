@@ -3,6 +3,7 @@ import { call, can, getConfig, setConfig, setPerms, system } from './api';
 import { Overlays, toastError } from './ui';
 import { THEMES, getTheme, setTheme } from './theme';
 import Login, { Pair, Unlock } from './views/Login';
+import { DatabaseSetup } from './views/Database';
 import Dashboard from './views/Dashboard';
 import Pipeline from './views/Pipeline';
 import Opportunities from './views/Opportunities';
@@ -20,6 +21,7 @@ import Customize from './views/Customize';
 import Settings from './views/Settings';
 import Pos from './views/Pos';
 import Warehouses from './views/Warehouses';
+import Extended from './views/Extended';
 
 const I = (d) => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
 const DOC_ICON = I('M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5');
@@ -54,6 +56,7 @@ const NAV_END = [
   { group: 'Configurazione', admin: true },
   { id: 'users', label: 'Utenti e permessi', admin: true, icon: I('M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1') },
   { id: 'customize', label: 'Causali e campi', admin: true, icon: I('M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6') },
+  { id: 'extended', label: 'Funzioni estese', admin: true, icon: I('M12 2l3 7h7l-5.5 4.5 2 7.5-6.5-4.5-6.5 4.5 2-7.5L2 9h7z') },
   { id: 'devices', label: 'Rete e dispositivi', admin: true, icon: I('M2 4h20v12H2zM8 20h8M12 16v4') },
   { group: 'Account' },
   { id: 'settings', label: 'Impostazioni', icon: I('M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 8.6 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3 14.1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 8.6a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 9 4.6V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1.3') },
@@ -79,6 +82,7 @@ export default function App() {
   const forget = () => system('forget').then(start).catch(toastError);
 
   if (!boot) return <div className="splash">LibreCRM</div>;
+  if (boot.chooseDb) return <><DatabaseSetup canInstallPg={boot.canInstallPg} onDone={start} /><Overlays /></>;
   if (boot.locked) return <><Unlock reason={boot.lockReason} onDone={start} /><Overlays /></>;
   if (boot.mode === 'client' && !boot.paired) return <><Pair onDone={start} /><Overlays /></>;
   if (!status) return <div className="splash">LibreCRM</div>;
@@ -116,6 +120,7 @@ export default function App() {
     users: <Users {...props} />,
     devices: <Devices {...props} />,
     customize: <Customize {...props} onChanged={refresh} />,
+    extended: <Extended {...props} onChanged={refresh} />,
     settings: <Settings {...props} adminArea={status.adminArea} />,
   };
   const current = NAV.find((n) => n.id === nav.view);

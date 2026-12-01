@@ -3,7 +3,7 @@
 //   node scripts/make-update.js win32 [--key update-signing/update-private.pem] [--notes "..."]
 //     contenuto: release/LibreCRM-Server-Setup-<versione>.exe (prima: npm run dist:server)
 //   node scripts/make-update.js linux [--key ...] [--notes "..."]
-//     contenuto: zip di dist/ + server/ + electron/pdf.js + electron/datadir.js + package.json (prima: npm run build:ui)
+//     contenuto: zip di dist/ + server/ + electron/pdf.js + electron/reports.js + electron/datadir.js + package.json (prima: npm run build:ui)
 // La versione è quella di package.json: va aumentata prima di ogni aggiornamento.
 const fs = require('fs');
 const path = require('path');
@@ -37,7 +37,7 @@ function addDir(zip, dir, base) {
     const zip = new (require('jszip'))();
     addDir(zip, path.join(ROOT, 'dist'), 'dist');
     addDir(zip, path.join(ROOT, 'server'), 'server');
-    for (const f of ['electron/pdf.js', 'electron/datadir.js', 'package.json']) zip.file(f, fs.readFileSync(path.join(ROOT, f)));
+    for (const f of ['electron/pdf.js', 'electron/reports.js', 'electron/datadir.js', 'package.json']) zip.file(f, fs.readFileSync(path.join(ROOT, f)));
     payload = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
   }
   const out = path.join(ROOT, 'release', `LibreCRM-Server-Update-${version}-${platform === 'win32' ? 'windows.exe' : 'linux.zip'}`);

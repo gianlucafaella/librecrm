@@ -7,6 +7,7 @@ const { openDatabase, copyDatabase } = require('../server/db');
 const { createApi } = require('../server/services');
 const { createNetServer, ensureTls } = require('../server/net');
 const keystore = require('../server/keystore');
+const dbsetup = require('../server/dbsetup');
 const update = require('../server/update');
 const { spawn } = require('child_process');
 const os = require('os');
@@ -37,6 +38,7 @@ const osProtect = {
 };
 
 function backup(db) {
+  if (db.external) return null; // server database esterno: backup con gli strumenti del server (pg_dump, mysqldump…)
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
   const file = path.join(BACKUP_DIR, `librecrm-${new Date().toISOString().replace(/[:.]/g, '-')}.db`);
   copyDatabase(db, file); // copia cifrata con la stessa chiave
@@ -120,6 +122,7 @@ app.whenReady().then(async () => {
   // Stato del core: null finché il database non è aperto (chiave non leggibile → si chiede la chiave di recupero).
   let core = null;
   let lockReason = null;
+  let chooseDb = null; // chiave del database in attesa della scelta del tipo di database (primo avvio)
   const netConfig = () => ({ enabled: false, port: DEFAULT_PORT, ...(readConfig(CONFIG_FILE).network || {}) });
 
   async function openCore(key) {
@@ -128,11 +131,15 @@ app.whenReady().then(async () => {
     const api = createApi(db, { onError: logError });
     const net = createNetServer({ api, db, tls: ensureTls(db), onError: logError, extraHosts: () => netConfig().hosts || [] });
     if (netConfig().enabled) await net.start(netConfig().port, NET_HOST);
+    require('../server/webhooks').startWorker(db, { onError: logError });
     core = { db, api, net, key };
   }
 
+  const firstRun = dbsetup.needsChoice(DATA_DIR, DB_FILE);
   const k = await keystore.loadOrCreateKey(DATA_DIR, DB_FILE, osProtect);
-  if (k.key) {
+  if (k.key && firstRun) {
+    chooseDb = k.key;
+  } else if (k.key) {
     try { await openCore(k.key); } catch (e) {
       logError('openDatabase', e);
       dialog.showErrorBox('LibreCRM Server', `Impossibile aprire il database:\n${DB_FILE}\n\n${e.message}`);
@@ -190,6 +197,9 @@ app.whenReady().then(async () => {
         buttons: ['Annulla', 'Usa il database esistente'], defaultId: 0, cancelId: 0,
       });
       if (response !== 1) return { ok: true, data: null };
+    } else if (core.db.external) {
+      fs.copyFileSync(path.join(DATA_DIR, 'database.json'), path.join(dir, 'database.json'));
+      await keystore.saveKey(dir, core.key, osProtect.protect);
     } else {
       copyDatabase(core.db, target);
       await keystore.saveKey(dir, core.key, osProtect.protect);
@@ -203,6 +213,36 @@ app.whenReady().then(async () => {
     return { ok: true, data: dir };
   }
 
+  async function firstRunDatabase(action, p) {
+    if (action === 'dbTest') return { ok: true, data: dbsetup.test(p) };
+    if (action === 'pgInstall') {
+      let r;
+      try { r = await require('./pginstall').install({ onProgress: (s) => win && win.webContents.send('pg-progress', s) }); } catch (e) { logError('pgInstall', e); return { ok: false, error: e.message }; }
+      dbsetup.choose(DATA_DIR, r.config, chooseDb);
+      await openCore(chooseDb);
+      chooseDb = null;
+      return { ok: true, data: { superPassword: r.superPassword } };
+    }
+    if (p && p.engine === 'sqlite') await openCore(chooseDb);
+    else { dbsetup.choose(DATA_DIR, p, chooseDb); await openCore(chooseDb); }
+    chooseDb = null;
+    return { ok: true, data: true };
+  }
+
+  // Sposta i dati dal database cifrato a un server database vuoto, poi riavvia sul nuovo database.
+  async function migrateDatabase(p) {
+    if (core.db.external) return { ok: false, error: 'I dati sono già su un server database' };
+    try { backup(core.db); } catch (e) { logError('backup', e); }
+    const r = dbsetup.migrate(DATA_DIR, core.db, p, core.key);
+    await box({ type: 'info', message: 'Dati spostati sul server database. LibreCRM verrà riavviato.', detail: `${r.rows} righe copiate e verificate.
+Il database cifrato precedente resta nella cartella dati come copia.` });
+    await core.net.stop();
+    core.db.close();
+    app.relaunch();
+    app.exit(0);
+    return { ok: true, data: r };
+  }
+
   ipcMain.handle('api', (_e, method, payload) => (core
     ? core.api.call(String(method), payload)
     : { ok: false, error: 'Database bloccato: inserisci la chiave di recupero' }));
@@ -210,12 +250,15 @@ app.whenReady().then(async () => {
   ipcMain.handle('system', async (_e, action, payload) => {
     try {
       if (action === 'startup') {
+        if (chooseDb) return { ok: true, data: { mode: 'server', chooseDb: true, canInstallPg: process.platform === 'win32' } };
         const st = { mode: 'server', locked: !core, lockReason };
         // La chiave di recupero si mostra solo durante la configurazione iniziale (nessun utente ancora creato).
         if (core && core.api.call('auth.status').data.needsSetup) st.recoveryKey = keystore.formatRecoveryKey(core.key);
         return { ok: true, data: st };
       }
       if (action === 'unlock') return core ? { ok: true, data: true } : await unlock(payload);
+      // Primo avvio: scelta del database (prima che esista un utente)
+      if (chooseDb && ['dbTest', 'dbChoose', 'pgInstall'].includes(action)) return await firstRunDatabase(action, payload);
       const user = currentUser();
       if (!user) return { ok: false, error: 'Sessione scaduta' };
       if (action === 'pdf') {
@@ -228,7 +271,10 @@ app.whenReady().then(async () => {
         return res.ok ? await saveXml(win, res.data) : res;
       }
       if (user.role !== 'admin') return { ok: false, error: 'Operazione riservata agli amministratori' };
-      if (action === 'backup') return { ok: true, data: backup(core.db) };
+      if (action === 'backup') return core.db.external ? { ok: false, error: 'Con un server database i backup si fanno con gli strumenti del server (es. pg_dump, mysqldump)' } : { ok: true, data: backup(core.db) };
+      if (action === 'dbInfo') return { ok: true, data: dbsetup.describe(DATA_DIR, core.db) };
+      if (action === 'dbTest') return { ok: true, data: dbsetup.test(payload) };
+      if (action === 'dbMigrate') return await migrateDatabase(payload);
       if (action === 'openBackups') { fs.mkdirSync(BACKUP_DIR, { recursive: true }); await shell.openPath(BACKUP_DIR); return { ok: true, data: true }; }
       if (action === 'changeDataDir') return await changeDataDir();
       if (action === 'updateCheck') {
@@ -260,6 +306,7 @@ app.whenReady().then(async () => {
       if (action === 'revokeDevice') return { ok: true, data: core.net.revokeDevice(Number(payload && payload.id), user.id) };
       return { ok: false, error: 'Operazione non disponibile' };
     } catch (e) {
+      if (e instanceof require('../server/validate').AppError) return { ok: false, error: e.message };
       logError('system.' + action, e);
       return { ok: false, error: 'Errore imprevisto. Dettagli salvati nel file di log.' };
     }

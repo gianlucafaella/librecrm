@@ -33,6 +33,8 @@ app.whenReady().then(async () => {
     await sleep(1500);
     const cfg = () => JSON.parse(fs.readFileSync(path.join(USER, 'config.json'), 'utf8'));
     check(boxes[0] === 'Dove vuoi salvare i dati di LibreCRM?', 'Primo avvio: viene chiesta la cartella dati');
+    const choose = await win.webContents.executeJavaScript("window.crm.system('dbChoose', { engine: 'sqlite' })", true);
+    check(choose.ok, 'Primo avvio: scelto il database cifrato');
     check(fs.existsSync(path.join(DIR1, 'librecrm.db')), 'Database creato nella cartella scelta (con spazi nel nome)');
     check(fs.readdirSync(path.join(DIR1, 'backups')).length === 1, 'Backup automatico nella cartella scelta');
     check(cfg().dataDir === DIR1, 'Scelta salvata in config.json');
