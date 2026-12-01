@@ -124,8 +124,10 @@ async function main() {
       if (action === 'backup') return core.db.external ? { ok: false, error: 'Con un server database i backup si fanno con gli strumenti del server (es. pg_dump, mysqldump)' } : { ok: true, data: backup(core.db) };
       if (action === 'dbInfo') return { ok: true, data: { ...require('./dbsetup').describe(DATA_DIR, core.db), headless: true } };
       if (action === 'info') return { ok: true, data: { dataDir: DATA_DIR, version: VERSION, headless: true, network: netInfo() } };
-      if (action === 'updateCheck') {
+      // updateAllowed: la console lo chiede prima di leggere il pacchetto caricato (stesse verifiche di updateCheck).
+      if (action === 'updateAllowed' || action === 'updateCheck') {
         if (!process.env.LIBRECRM_BOOT) return { ok: false, error: 'Aggiornamenti disponibili solo avviando il server con server/boot.js (immagine Docker)' };
+        if (action === 'updateAllowed') return { ok: true, data: true };
         if (!Buffer.isBuffer(payload && payload.data)) return { ok: false, error: 'Carica il file del pacchetto' };
         try { pendingUpdate = update.verify(payload.data, { trustedKeys: update.trustedKeys(core.db), platform: 'linux', currentVersion: VERSION }); } catch (e) { pendingUpdate = null; return { ok: false, error: e.message }; }
         return { ok: true, data: pendingUpdate.manifest };

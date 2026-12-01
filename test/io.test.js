@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const ExcelJS = require('exceljs');
+const JSZip = require('jszip');
 const { openDatabase } = require('../server/db');
 const { createApi } = require('../server/services');
 const totp = require('../server/totp');
@@ -96,4 +97,25 @@ test('export .xlsx riletto: stessi valori, numeri come numeri', async () => {
   const out = [];
   back.worksheets[0].eachRow((r) => out.push([r.getCell(1).value, r.getCell(2).value]));
   assert.deepEqual(out, data);
+});
+
+test('export .xlsx riletto: tipi delle celle e formattazione condizionale (uuid di ExcelJS)', async () => {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('LibreCRM');
+  const day = new Date(Date.UTC(2026, 11, 1));
+  const row = ['Testo àè', 12.75, -3, 0, true, day, { formula: 'B1*2', result: 25.5 }, { text: 'Sito', hyperlink: 'https://example.org' }];
+  ws.addRow(row);
+  // Le barre dei dati sono regole "estese": ExcelJS genera il loro identificativo con uuid.v4().
+  ws.addConditionalFormatting({ ref: 'B1:B1', rules: [{ type: 'dataBar', cfvo: [{ type: 'min' }, { type: 'max' }], color: { argb: 'FF638EC6' } }] });
+  const buf = await wb.xlsx.writeBuffer();
+  const sheetXml = await (await JSZip.loadAsync(buf)).file('xl/worksheets/sheet1.xml').async('string');
+  assert.match(sheetXml, /<x14:id>\{[0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}\}<\/x14:id>/, 'identificativo v4 della regola');
+  const back = new ExcelJS.Workbook();
+  await back.xlsx.load(buf);
+  const r = back.worksheets[0].getRow(1);
+  const vals = row.map((_, i) => r.getCell(i + 1).value);
+  assert.deepEqual(vals, row);
+  assert.deepEqual(vals.slice(0, 6).map((x) => typeof x), ['string', 'number', 'number', 'number', 'boolean', 'object']);
+  assert.ok(vals[5] instanceof Date);
+  assert.equal(back.worksheets[0].conditionalFormattings[0].rules[0].type, 'dataBar');
 });
